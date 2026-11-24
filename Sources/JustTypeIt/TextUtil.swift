@@ -66,8 +66,9 @@ enum TextUtil {
     }
 
     static func substring(_ text: String, _ r: NSRange) -> String {
-        guard r.location != NSNotFound, NSMaxRange(r) <= (text as NSString).length else { return "" }
-        return (text as NSString).substring(with: r)
+        let ns = text as NSString
+        guard r.location >= 0, r.length >= 0, r.location <= ns.length, r.length <= ns.length - r.location else { return "" }
+        return ns.substring(with: r)
     }
 
     /// Copies the capitalization pattern of `source` onto `target`.

@@ -6,20 +6,46 @@ import SwiftUI
 @MainActor enum UpgradeTests {
     /// Render the real suggestion controls without editing or saving a user's document.
     static func ui() -> Int32 {
+        let savedStats = Store.shared.stats
+        defer { Store.shared.stats = savedStats }
         let model = EditorModel()
         model.text = "Their going to the store tomorrow. He dont care."
         model.issues = RuleEngine.check(model.text, options: CheckOptions())
         model.metrics = Metrics.compute(model.text, issues: model.issues)
-        let view = NSHostingView(rootView: SuggestionsPanel(model: model).frame(width: 390, height: 700))
+        let rewrite = CommandLine.arguments.contains("--rewrite-panel")
+        let main = CommandLine.arguments.contains("--main-window")
+        if main { model.docID = UUID() }
+        let size = main ? NSSize(width: 1200, height: 760) : rewrite ? NSSize(width: 600, height: 680) : NSSize(width: 390, height: 700)
+        let content = main ? AnyView(MainView(model: model, store: Store.shared)) : rewrite ? AnyView(RewritePanelView(original: "Please send order A729 for 24 boxes by Friday.", aiAvailable: AIEngine.available, replace: { _ in }, copy: { _ in }, close: {})) : AnyView(SuggestionsPanel(model: model))
+        let view = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
         if CommandLine.arguments.contains("--light") { view.appearance = NSAppearance(named: .aqua) }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 390, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         if CommandLine.arguments.contains("--light") { window.appearance = NSAppearance(named: .aqua) }
         window.backgroundColor = .windowBackgroundColor
         window.contentView = view
         window.center(); window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
         NSApp.activate(ignoringOtherApps: true)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         view.layoutSubtreeIfNeeded()
+        if rewrite && CommandLine.arguments.contains("--generate-preview") {
+            let ax = AXUIElementCreateApplication(getpid())
+            let action = FocusedEditor.search(roots: [ax], maxNodes: 500, maxDepth: 25, children: { FocusedEditor.attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }) {
+                let label = (FocusedEditor.string($0, kAXTitleAttribute) ?? "") + (FocusedEditor.string($0, kAXDescriptionAttribute) ?? "")
+                return FocusedEditor.string($0, kAXRoleAttribute) == "AXButton" && label.contains("More professional")
+            }
+            if let action { AXUIElementPerformAction(action, kAXPressAction as CFString) }
+            let deadline = Date().addingTimeInterval(15)
+            var preview: AXUIElement?
+            while preview == nil && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+                preview = FocusedEditor.search(roots: [ax], maxNodes: 500, maxDepth: 25, children: { FocusedEditor.attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }) {
+                    (FocusedEditor.string($0, kAXDescriptionAttribute) ?? "").contains("Editable rewrite preview")
+                }
+            }
+            guard preview != nil else { print("FAIL real rewrite preview did not appear"); return 1 }
+            print("PASS real rewrite appears in editable native preview")
+        }
         guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { print("FAIL UI rendering unavailable"); return 1 }
         view.cacheDisplay(in: view.bounds, to: bitmap)
         if let index = CommandLine.arguments.firstIndex(of: "--ui-output"), CommandLine.arguments.indices.contains(index + 1), let data = bitmap.representation(using: .png, properties: [:]) {
@@ -32,6 +58,15 @@ import SwiftUI
             do { try capture.run(); capture.waitUntilExit() } catch { print("Snapshot unavailable:", error) }
         }
         let ax = AXUIElementCreateApplication(getpid())
+        if rewrite {
+            let action = FocusedEditor.search(roots: [ax], maxNodes: 500, maxDepth: 25, children: { FocusedEditor.attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }) {
+                let label = (FocusedEditor.string($0, kAXTitleAttribute) ?? "") + (FocusedEditor.string($0, kAXDescriptionAttribute) ?? "")
+                return FocusedEditor.string($0, kAXRoleAttribute) == "AXButton" && label.contains("More professional")
+            }
+            window.orderOut(nil)
+            print(action != nil ? "PASS native rewrite actions and rendering" : "FAIL native rewrite action unavailable")
+            return action == nil ? 1 : 0
+        }
         let query = FocusedEditor.search(roots: [ax], maxNodes: 500, maxDepth: 25, children: { FocusedEditor.attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }) {
             (FocusedEditor.string($0, kAXDescriptionAttribute) ?? "").contains("Search suggestions")
         }
@@ -43,10 +78,19 @@ import SwiftUI
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             searchWorks = model.suggestionQuery == "dont" && model.visibleIssues.count == 1 && model.visibleIssues[0].original == "He dont"
         }
+        var correctionWorks = false
+        if searchWorks, let button = FocusedEditor.search(roots: [ax], maxNodes: 500, maxDepth: 25, children: { FocusedEditor.attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }, matches: {
+            FocusedEditor.string($0, kAXRoleAttribute) == "AXButton" && (FocusedEditor.string($0, kAXDescriptionAttribute) ?? "").contains("Replace with He doesn't")
+        }) {
+            AXUIElementPerformAction(button, kAXPressAction as CFString)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            correctionWorks = model.text == "Their going to the store tomorrow. He doesn't care."
+        }
         window.orderOut(nil)
         print(query == nil ? "FAIL suggestion search accessibility" : "PASS suggestion search accessibility and native rendering")
         print(searchWorks ? "PASS native search updates visible suggestions" : "FAIL native search updates visible suggestions")
-        return query == nil || !searchWorks ? 1 : 0
+        print(correctionWorks ? "PASS native correction button edits only intended text" : "FAIL native correction button edits only intended text")
+        return query == nil || !searchWorks || !correctionWorks ? 1 : 0
     }
 
     static func ai() -> Int32 {
@@ -83,6 +127,16 @@ import SwiftUI
             let guardOK = !guarded.isEmpty && guarded.contains("A729") && guarded.contains("24.99")
             if !guardOK { failures += 1 }
             print(guardOK ? "PASS" : "FAIL", "Protected real-AI rewrite →", guarded)
+            let model = EditorModel()
+            model.text = "She explained me how the system works."
+            let oldRequest = Task { @MainActor in await model.runAI() }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            model.textChanged("A different draft.")
+            model.textChanged("She explained me how the system works.")
+            await oldRequest.value
+            let staleOK = !model.issues.contains { $0.source == .ai }
+            if !staleOK { failures += 1 }
+            print(staleOK ? "PASS" : "FAIL", "AI result rejected after edit-away/edit-back")
             semaphore.signal()
         }
         while semaphore.wait(timeout: .now()) == .timedOut { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
@@ -142,6 +196,44 @@ import SwiftUI
               && !Rewriter.translationPreservesDetails("Cost 24.99", "Cost 24,99")
               && restored?.correctnessOnly == true && restored?.quickActions.first == .agenda)
         print(failures == 0 ? "UPGRADE 22: ALL PASS" : "UPGRADE 22: \(failures) FAILED")
+        return failures == 0 ? 0 : 1
+    }
+
+    static func editor() -> Int32 {
+        let originalStats = Store.shared.stats
+        defer { Store.shared.stats = originalStats }
+        var failures = 0
+        func check(_ name: String, _ valid: Bool) { print(valid ? "PASS" : "FAIL", name); if !valid { failures += 1 } }
+        let model = EditorModel()
+        model.text = "teh report"
+        let hint = Issue(range: NSRange(location: 0, length: 3), original: "teh", replacements: [], group: .clarity, kind: "Hint", title: "Hint", explanation: "Review")
+        check("Hint without replacement cannot delete text", !model.accept(hint) && model.text == "teh report")
+        check("Invalid replacement range is rejected", !model.replace(NSRange(location: 300, length: 2), with: "x") && model.text == "teh report")
+        let tv = NSTextView()
+        tv.allowsUndo = true
+        let editorWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        editorWindow.contentView = tv
+        tv.string = model.text
+        model.textView = tv
+        var fix = hint; fix.replacements = ["the"]
+        let before = Store.shared.stats.suggestionsAccepted
+        check("Applying a fix updates model and view immediately", model.accept(fix) && model.text == "the report" && tv.string == model.text)
+        check("Accepted fix is counted once", Store.shared.stats.suggestionsAccepted == before + 1)
+        let now = Store.shared.stats.suggestionsAccepted
+        check("Stale fix is rejected without counting", !model.accept(fix) && model.text == "the report" && Store.shared.stats.suggestionsAccepted == now)
+        tv.undoManager?.undo()
+        check("Accepted correction can be undone", tv.string == "teh report")
+        model.textChanged(tv.string)
+        tv.string = "Different draft"
+        check("Diverged view is never overwritten", !model.replace(NSRange(location: 0, length: 3), with: "new") && tv.string == "Different draft")
+        model.filter = .clarity; model.aiOnly = true; model.suggestionQuery = "query"
+        let focus = Store.shared.prefs.correctnessOnly
+        model.clearSuggestionFilters()
+        check("Clear filters restores every local view filter", model.filter == nil && !model.aiOnly && model.suggestionQuery.isEmpty)
+        Store.shared.prefs.correctnessOnly = focus
+        check("Invalid substring ranges cannot crash", TextUtil.substring("abc", NSRange(location: -1, length: 1)).isEmpty
+              && TextUtil.substring("abc", NSRange(location: 1, length: Int.max)).isEmpty)
+        print(failures == 0 ? "EDITOR LOGIC: ALL PASS" : "EDITOR LOGIC: \(failures) FAILED")
         return failures == 0 ? 0 : 1
     }
 }

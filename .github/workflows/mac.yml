@@ -24,6 +24,8 @@ jobs:
         run: zsh scripts/test-outlook-compatibility.sh
       - name: Twenty-two upgrade regression checks
         run: .build/release/JustTypeIt --self-test --upgrade-22
+      - name: Editor acceptance safety
+        run: .build/release/JustTypeIt --self-test --editor-logic
       - name: Shared rules are up to date for Windows
         run: |
           .build/release/JustTypeIt --self-test --export-rules /tmp/rules.json

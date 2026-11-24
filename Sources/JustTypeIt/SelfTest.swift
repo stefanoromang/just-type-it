@@ -114,6 +114,7 @@ enum SelfTest {
     }
 
     static func run() -> Int32 {
+        if CommandLine.arguments.contains("--editor-logic") { return UpgradeTests.editor() }
         if CommandLine.arguments.contains("--upgrade-ui") { return UpgradeTests.ui() }
         if CommandLine.arguments.contains("--upgrade-ai") { return UpgradeTests.ai() }
         if CommandLine.arguments.contains("--upgrade-22") { return UpgradeTests.run() }

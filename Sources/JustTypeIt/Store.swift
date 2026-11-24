@@ -88,6 +88,7 @@ final class Store: ObservableObject {
     }
 
     func saveNow() {
+        saveTask?.cancel()
         guard canSaveDocuments else { return }
         if let d = try? JSONEncoder().encode(documents) { try? d.write(to: dir.appendingPathComponent("documents.json"), options: .atomic) }
     }

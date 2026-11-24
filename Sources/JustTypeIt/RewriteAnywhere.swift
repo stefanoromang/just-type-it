@@ -431,17 +431,22 @@ struct RewritePanelView: View {
     @VState private var configuring = false
     @VState private var rewriteTask: Task<Void, Never>?
     @VState private var lastCustom: String?
+    @VState private var showOriginal = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Quick Actions").font(.title3.bold())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Rewrite your selection").font(.title3.weight(.semibold))
+                    Text("Choose a tone, shorten, or translate. You stay in control.").font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Customize…") { configuring = true }.disabled(working)
             }
-            Text(original).font(.callout).foregroundStyle(.secondary).lineLimit(4)
-                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
+            DisclosureGroup(isExpanded: $showOriginal) {
+                ScrollView { Text(original).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 90).padding(.top, 6)
+            } label: { Text("Original · \(TextUtil.wordCount(original)) words").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
             ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 6) {
                 ForEach(Array((showMore ? RewriteMode.allCases : RewriteMode.normalized(store.prefs.quickActions)).enumerated()), id: \.offset) { _, m in
@@ -472,6 +477,7 @@ struct RewritePanelView: View {
                 HStack { ProgressView().controlSize(.small); Text("Writing on your Mac…").foregroundStyle(.secondary) }
                 Button("Cancel generation") { rewriteTask?.cancel(); working = false; mode = nil }
             } else if !versions.isEmpty {
+                HStack { Text("Suggested version").font(.headline); Spacer(); Text("Editable preview").font(.caption).foregroundStyle(.secondary) }
                 if versions.count > 1 {
                     Picker("", selection: $selected) {
                         ForEach(versions.indices, id: \.self) { Text("Version \($0 + 1)").tag($0) }
@@ -479,10 +485,12 @@ struct RewritePanelView: View {
                     .pickerStyle(.segmented).labelsHidden()
                     .onChange(of: selected) { _, v in edited = versions[v] }
                 }
-                ScrollView { DiffText(old: original, new: edited).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 100)
-                    .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.07)))
-                TextEditor(text: $edited).font(.callout).frame(minHeight: 70, maxHeight: 140)
+                TextEditor(text: $edited).font(.callout).frame(minHeight: 100, maxHeight: 180)
+                    .accessibilityLabel("Editable rewrite preview")
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.1)))
+                DisclosureGroup("See changes") {
+                    ScrollView { DiffText(old: original, new: edited).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 80)
+                }.font(.caption)
                 HStack {
                     Text("\(TextUtil.wordCount(original)) → \(TextUtil.wordCount(edited)) words").font(.caption).foregroundStyle(.secondary)
                     Spacer()
@@ -503,6 +511,7 @@ struct RewritePanelView: View {
         .frame(minWidth: 560, minHeight: 480)
         .onExitCommand(perform: close)
         .onDisappear { rewriteTask?.cancel() }
+        .onChange(of: edited) { _, _ in copied = false }
         .sheet(isPresented: $configuring) { QuickActionsSettings(store: store) }
     }
 

@@ -45,8 +45,8 @@ struct MainView: View {
             sidebar.navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } detail: {
             HSplitView {
-                editor.frame(minWidth: 460)
-                rightPanel.frame(minWidth: 330, idealWidth: 370, maxWidth: 460)
+                editor.frame(minWidth: 420)
+                rightPanel.frame(minWidth: 350, idealWidth: 390, maxWidth: 460)
             }
         }
         .onAppear {
@@ -59,6 +59,7 @@ struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openDocument)) { _ in openFile() }
         .onReceive(NotificationCenter.default.publisher(for: .exportDocument)) { _ in exportFile() }
         .onChange(of: store.prefs.correctnessOnly) { _, _ in model.recheck(immediate: true) }
+        .onChange(of: store.prefs.aiChecks) { _, _ in model.recheck(immediate: true) }
         .sheet(isPresented: $showGoals) { GoalsSheet(model: model) }
         .sheet(isPresented: $showRewrite) {
             if let src = rewriteSource {
@@ -122,7 +123,8 @@ struct MainView: View {
 
     private var editor: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+            HStack {
                 TextField("Title", text: Binding(get: {
                     store.documents.first { $0.id == model.docID }?.title ?? ""
                 }, set: { v in
@@ -130,6 +132,9 @@ struct MainView: View {
                 }), prompt: Text("Untitled document"))
                 .textFieldStyle(.plain).font(.title2.weight(.semibold))
                 Spacer()
+                Button { exportFile() } label: { Image(systemName: "square.and.arrow.up") }.help("Export").accessibilityLabel("Export document")
+            }
+            HStack(spacing: 10) {
                 Button { showGoals = true } label: { Label("Goals", systemImage: "target") }
                     .help("Set intent, audience, formality and domain")
                 Button {
@@ -138,13 +143,15 @@ struct MainView: View {
                     let range = selection.length > 0 ? selection : NSRange(location: 0, length: (full as NSString).length)
                     rewriteSource = (TextUtil.substring(full, range), full, range)
                     showRewrite = true
-                } label: { Image(systemName: "wand.and.stars") }
+                } label: { Label("Rewrite", systemImage: "wand.and.stars") }
                     .accessibilityLabel("Rewrite or translate selected text")
                     .help("Rewrite or translate selected text with your seven Quick Actions")
                     .disabled(model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 LanguageMenu(store: store) { model.recheck(immediate: true) }
-                    .fixedSize()
-                Button { showSendCheck = true } label: { Label("Ready to send?", systemImage: "paperplane") }
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button { showSendCheck = true } label: { Image(systemName: "paperplane") }
+                    .accessibilityLabel("Ready to send?")
                     .help("Final check before you send: mistakes, attachments, tone")
                     .popover(isPresented: $showSendCheck, arrowEdge: .bottom) {
                         SendCheckView(warnings: Proactive.preSendWarnings(model.text, issues: model.issues),
@@ -155,7 +162,7 @@ struct MainView: View {
                                           showSendCheck = false
                                       })
                     }
-                Button { exportFile() } label: { Image(systemName: "square.and.arrow.up") }.help("Export")
+            }.controlSize(.small)
             }
             .padding(.horizontal, 24).padding(.vertical, 12)
             Divider()
@@ -166,6 +173,10 @@ struct MainView: View {
                 Text("\(model.metrics.characters) characters").monospacedDigit()
                 Text("\(max(1, Int(model.metrics.readingTime.rounded(.up)))) min read")
                 Spacer()
+                if !model.status.isEmpty {
+                    Text(model.status).lineLimit(1).help(model.status)
+                    Button { model.status = "" } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain).accessibilityLabel("Dismiss status")
+                }
                 if model.aiChecking {
                     ProgressView().controlSize(.small)
                     Text("AI is reviewing…")
@@ -182,17 +193,14 @@ struct MainView: View {
 
     private var rightPanel: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 2) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 124))], spacing: 4) {
                 ForEach(SidePanel.allCases) { p in
                     Button { panel = p } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: p.icon).font(.system(size: 15))
-                            Text(p.label).font(.system(size: 10))
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 7)
+                        Label(p.label, systemImage: p.icon).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
                         .background(RoundedRectangle(cornerRadius: 8).fill(panel == p ? Color.accentColor.opacity(0.15) : .clear))
                         .foregroundStyle(panel == p ? Color.accentColor : .secondary)
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).accessibilityAddTraits(panel == p ? [.isSelected] : [])
                 }
             }
             .padding(8)
@@ -312,8 +320,8 @@ struct SendCheckView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if warnings.isEmpty {
-                Label("Ready to send", systemImage: "checkmark.seal.fill").font(.headline).foregroundStyle(.green)
-                Text("No mistakes, no missing attachments, and the tone looks fine.").font(.callout).foregroundStyle(.secondary)
+                Label("No pre-send warnings", systemImage: "checkmark.seal.fill").font(.headline).foregroundStyle(.green)
+                Text("Review the wording, recipients and attachments before sending. These checks cannot verify attachments or guarantee accuracy.").font(.callout).foregroundStyle(.secondary)
             } else {
                 Text("Before you send").font(.headline)
                 ForEach(warnings, id: \.title) { w in

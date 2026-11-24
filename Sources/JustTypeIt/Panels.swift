@@ -6,6 +6,7 @@ import SwiftUI
 struct ScoreRing: View {
     let score: Int
     var size: CGFloat = 64
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var color: Color {
         score >= 85 ? .green : score >= 65 ? .orange : .red
     }
@@ -17,7 +18,7 @@ struct ScoreRing: View {
             Text("\(score)").font(.system(size: size * 0.34, weight: .bold, design: .rounded)).monospacedDigit()
         }
         .frame(width: size, height: size)
-        .animation(.easeOut, value: score)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: score)
     }
 }
 
@@ -26,77 +27,99 @@ struct ScoreRing: View {
 struct SuggestionsPanel: View {
     @ObservedObject var model: EditorModel
     @ObservedObject private var store = Store.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                ScoreRing(score: model.metrics.overall, size: 54)
+            HStack(spacing: 12) {
+                ScoreRing(score: model.metrics.overall, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Overall score").font(.headline)
-                    Text(model.issues.isEmpty ? "No suggestions — nice work!" : "\(model.issues.count) suggestion\(model.issues.count == 1 ? "" : "s")")
-                        .font(.callout).foregroundStyle(.secondary)
+                    Text("Writing review").font(.system(size: 17, weight: .semibold))
+                    Text(model.aiChecking ? "AI is reviewing…" : "\(model.issues.count) suggestion\(model.issues.count == 1 ? "" : "s") · on-device checks")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if model.issues.contains(where: { !$0.replacements.isEmpty }) {
-                    Button("Accept all") { model.acceptAll(in: model.filter) }.controlSize(.small)
-                }
+                Menu {
+                    Button("Fix visible suggestions") { model.acceptAll() }
+                        .disabled(!model.visibleIssues.contains { !$0.replacements.isEmpty })
+                    Button("Fix visible correctness issues") { model.fixCorrectness() }
+                        .disabled(!model.visibleIssues.contains { $0.group == .correctness && !$0.replacements.isEmpty })
+                    Divider()
+                    Toggle("Correctness only", isOn: $model.correctnessFocus)
+                    Toggle("AI suggestions only", isOn: $model.aiOnly)
+                    Toggle("Priority order", isOn: $model.priorityOrder)
+                    if model.hasSuggestionFilters { Button("Clear filters") { model.clearSuggestionFilters() } }
+                } label: { Image(systemName: "slider.horizontal.3") }
+                .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Review options").help("Filters and batch corrections")
             }
-            .padding(14)
-            HStack(spacing: 6) {
+            .padding(16)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112))], spacing: 6) {
                 chip(nil, "All", model.issues.count, .accentColor)
-                ForEach(IssueGroup.allCases) { g in chip(g, g.label, model.metrics.groupCounts[g] ?? 0, g.color) }
+                ForEach(IssueGroup.allCases) { g in chip(g, g.label, model.issues.filter { $0.group == g }.count, g.color) }
             }
-            .padding(.horizontal, 10).padding(.bottom, 10)
-            TextField("Search suggestions or corrections", text: $model.suggestionQuery)
-                .textFieldStyle(.roundedBorder).padding(.horizontal, 12).padding(.bottom, 8)
+            .padding(.horizontal, 16).padding(.bottom, 12)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search suggestions", text: $model.suggestionQuery).textFieldStyle(.plain)
                 .accessibilityLabel("Search suggestions")
+                if !model.suggestionQuery.isEmpty {
+                    Button { model.suggestionQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear suggestion search")
+                }
+            }.padding(9).background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.1)))
+                .padding(.horizontal, 16).padding(.bottom, 10)
             HStack {
-                Toggle("Priority", isOn: $model.priorityOrder).toggleStyle(.checkbox)
-                Toggle("AI only", isOn: $model.aiOnly).toggleStyle(.checkbox)
+                Text("\(model.visibleIssues.count) shown\(model.aiOnly ? " · AI only" : "")\(model.correctnessFocus ? " · correctness" : "")")
+                    .foregroundStyle(.secondary)
+                if model.hasSuggestionFilters { Button("Reset") { model.clearSuggestionFilters() }.buttonStyle(.link) }
                 Spacer()
                 Button { model.navigateSuggestion(backwards: true) } label: { Image(systemName: "chevron.up") }.help("Previous suggestion")
                     .accessibilityLabel("Previous suggestion").disabled(model.visibleIssues.isEmpty)
                 Button { model.navigateSuggestion() } label: { Image(systemName: "chevron.down") }.help("Next suggestion")
                     .accessibilityLabel("Next suggestion").disabled(model.visibleIssues.isEmpty)
-            }.font(.caption).padding(.horizontal, 12).padding(.bottom, 8)
-            HStack {
-                Toggle("Correctness only", isOn: $model.correctnessFocus).toggleStyle(.checkbox)
-                Spacer()
-                Button("Fix correctness") { model.fixCorrectness() }
-                    .disabled(!model.visibleIssues.contains { $0.group == .correctness && !$0.replacements.isEmpty })
-            }.font(.caption).padding(.horizontal, 12).padding(.bottom, 8)
+            }.font(.caption).controlSize(.small).padding(.horizontal, 16).padding(.bottom, 12)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         if model.visibleIssues.isEmpty {
                             VStack(spacing: 10) {
-                                Image(systemName: "checkmark.seal.fill").font(.system(size: 40)).foregroundStyle(.green)
-                                Text(model.text.isEmpty ? "Start writing to see suggestions." : model.issues.isEmpty ? "Nothing to fix here." : "No matching suggestions. Clear search or change the filters.").foregroundStyle(.secondary)
-                            }.padding(.top, 50)
+                                Image(systemName: model.hasSuggestionFilters ? "line.3.horizontal.decrease.circle" : "checkmark.bubble")
+                                    .font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
+                                Text(model.text.isEmpty ? "Your words, a little clearer." : model.hasSuggestionFilters ? "No matching suggestions" : "No suggestions found")
+                                    .font(.headline)
+                                Text(model.text.isEmpty ? "Start writing. Grammar checks appear as you pause." : model.hasSuggestionFilters ? "Try another search or clear the filters." : "Keep writing—or run an AI review for a second look.")
+                                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                                if model.hasSuggestionFilters { Button("Clear filters") { model.clearSuggestionFilters() } }
+                            }.padding(.horizontal, 20).padding(.top, 44)
                         }
                         ForEach(model.visibleIssues) { i in IssueCard(issue: i, model: model).id(i.id) }
                     }
                     .padding(12)
                 }
                 .onChange(of: model.selectedIssueID) { _, id in
-                    if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+                    if let id { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) } }
                 }
             }
         }
+        .onChange(of: model.suggestionQuery) { _, _ in model.applyHighlights() }
+        .onChange(of: model.aiOnly) { _, _ in model.applyHighlights() }
     }
 
     private func chip(_ g: IssueGroup?, _ label: String, _ n: Int, _ color: Color) -> some View {
         Button { model.filter = g; model.applyHighlights() } label: {
-            VStack(spacing: 1) {
-                Text("\(n)").font(.system(size: 13, weight: .bold)).monospacedDigit()
-                Text(label).font(.system(size: 9)).lineLimit(1)
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 5, height: 5)
+                Text(label).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 7).fill(model.filter == g ? color.opacity(0.2) : Color.primary.opacity(0.04)))
-            .overlay(alignment: .bottom) { Rectangle().fill(color).frame(height: 2).padding(.horizontal, 8) }
-            .foregroundStyle(model.filter == g ? color : .primary)
-        }.buttonStyle(.plain)
+            .padding(.horizontal, 8).padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 7).fill(model.filter == g ? color.opacity(0.13) : Color.primary.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(model.filter == g ? color.opacity(0.5) : .clear))
+        }.buttonStyle(.plain).accessibilityLabel("\(label), \(n) suggestions")
+            .accessibilityAddTraits(model.filter == g ? [.isSelected] : [])
     }
 }
 

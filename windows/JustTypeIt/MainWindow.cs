@@ -8,14 +8,14 @@ public sealed class MainWindow : Form
 {
     readonly RichTextBox editor = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 12f), DetectUrls = false, AcceptsTab = true };
     readonly FlowLayoutPanel cards = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(10) };
-    readonly Label score = new() { Dock = DockStyle.Top, Height = 64, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Padding = new Padding(12, 10, 0, 0) };
+    readonly Label score = new() { Dock = DockStyle.Top, Height = 74, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Padding = new Padding(16, 14, 0, 0) };
     readonly Label stats = new() { Dock = DockStyle.Bottom, Height = 26, ForeColor = Color.Gray, Padding = new Padding(16, 4, 0, 0) };
     readonly ComboBox formality = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 };
     readonly ComboBox domain = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 };
     readonly System.Windows.Forms.Timer debounce = new() { Interval = 350 };
     List<Issue> issues = new();
     bool painting;
-    readonly TextBox suggestionQuery = new() { Width = 190, PlaceholderText = "Search suggestions", AccessibleName = "Search suggestions" };
+    readonly TextBox suggestionQuery = new() { Width = 270, PlaceholderText = "Search suggestions", AccessibleName = "Search suggestions", Margin = new Padding(0, 0, 0, 8) };
     readonly CheckBox priority = new() { Text = "Priority", AutoSize = true };
     readonly CheckBox aiOnly = new() { Text = "AI only", AutoSize = true };
     Guid? currentSuggestion;
@@ -25,6 +25,7 @@ public sealed class MainWindow : Form
     CancellationTokenSource? aiCheck;
     List<Issue> aiIssues = new();
     string aiText = "";
+    long revision;
     List<Issue> VisibleIssues => SuggestionTools.Visible(issues, query: suggestionQuery.Text, priority: priority.Checked, aiOnly: aiOnly.Checked);
 
     public MainWindow()
@@ -38,7 +39,7 @@ public sealed class MainWindow : Form
         AutoScaleMode = AutoScaleMode.Dpi;
 
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12, 8, 0, 0), BackColor = Color.FromArgb(248, 248, 248) };
-        void AddButton(string text, Action a) { var b = new Button { Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat }; b.Click += (_, _) => a(); toolbar.Controls.Add(b); }
+        void AddButton(string text, Action a) { var b = new Button { Text = text, AutoSize = true, FlatStyle = FlatStyle.System, Padding = new Padding(8, 3, 8, 3), Margin = new Padding(0, 0, 8, 6) }; b.Click += (_, _) => a(); toolbar.Controls.Add(b); }
         AddButton("Open…", OpenFile);
         AddButton("Save as…", SaveFile);
         AddButton("Copy all", () => { if (editor.TextLength > 0) Clipboard.SetText(editor.Text); });
@@ -68,12 +69,20 @@ public sealed class MainWindow : Form
         split.Panel2.BackColor = Color.FromArgb(246, 247, 249);
         split.Panel2.Controls.Add(cards);
         split.Panel2.Controls.Add(score);
-        var filters = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10), BackColor = split.Panel2.BackColor };
-        filters.Controls.AddRange(new Control[] { suggestionQuery, priority, aiOnly });
+        var filters = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(16, 8, 16, 12), BackColor = split.Panel2.BackColor };
+        filters.Controls.Add(suggestionQuery);
         var correctness = new CheckBox { Text = "Correctness only", Checked = Store.Shared.Prefs.CorrectnessOnly, AutoSize = true };
         correctness.CheckedChanged += (_, _) => { Store.Shared.Prefs.CorrectnessOnly = correctness.Checked; Store.Shared.Save(); Recheck(); };
-        filters.Controls.Add(correctness);
+        var reviewOptions = new ContextMenuStrip();
+        foreach (var checkbox in new[] { priority, aiOnly, correctness })
+        {
+            var option = new ToolStripMenuItem(checkbox.Text) { Checked = checkbox.Checked, CheckOnClick = true };
+            option.CheckedChanged += (_, _) => checkbox.Checked = option.Checked;
+            reviewOptions.Items.Add(option);
+        }
+        reviewOptions.Items.Add("Clear filters", null, (_, _) => { suggestionQuery.Clear(); priority.Checked = false; aiOnly.Checked = false; correctness.Checked = false; foreach (ToolStripItem item in reviewOptions.Items) if (item is ToolStripMenuItem m && m.CheckOnClick) m.Checked = false; });
         void ActionButton(string label, Action action) { var button = new Button { Text = label, AutoSize = true }; button.Click += (_, _) => action(); filters.Controls.Add(button); }
+        ActionButton("Review options…", () => reviewOptions.Show(Cursor.Position));
         ActionButton("Fix correctness", () => ApplyBatch(VisibleIssues.Where(i => i.Group == IssueGroup.Correctness)));
         ActionButton("Previous", () => NavigateSuggestion(true));
         ActionButton("Next", () => NavigateSuggestion(false));
@@ -94,7 +103,7 @@ public sealed class MainWindow : Form
         Shown += (_, _) => split.SplitterDistance = Math.Max(400, ClientSize.Width - 400);
 
         editor.Text = Store.Shared.DraftText;
-        editor.TextChanged += (_, _) => { if (painting) return; aiCheck?.Cancel(); debounce.Stop(); debounce.Start(); };
+        editor.TextChanged += (_, _) => { if (painting) return; aiCheck?.Cancel(); revision++; debounce.Stop(); debounce.Start(); };
         debounce.Tick += (_, _) => { debounce.Stop(); Store.Shared.DraftText = editor.Text; Store.Shared.Save(); Recheck(); };
         Recheck();
     }
@@ -104,11 +113,13 @@ public sealed class MainWindow : Form
     void Recheck()
     {
         var text = Norm(editor.Text);
+        var previous = issues.FirstOrDefault(i => i.Id == currentSuggestion);
         if (!Store.Shared.Prefs.AIEverywhere) { aiCheck?.Cancel(); aiIssues.Clear(); aiText = ""; }
         issues = RuleEngine.Check(text, Store.Shared.Options()).Where(i => !dismissed.Contains(i.Key)).ToList();
         if (aiText == text && Store.Shared.Prefs.AIEverywhere) issues.AddRange(aiIssues.Where(i => !dismissed.Contains(i.Key) && (!Store.Shared.Prefs.CorrectnessOnly || i.Group == IssueGroup.Correctness)));
         var m = Metrics.Compute(text, issues);
-        score.Text = $"Score {m.Overall}   ·   {issues.Count} suggestion{(issues.Count == 1 ? "" : "s")}\n" +
+        if (previous != null) currentSuggestion = issues.FirstOrDefault(i => i.Start == previous.Start && i.Kind == previous.Kind && i.Original == previous.Original)?.Id;
+        score.Text = $"Writing review   ·   Score {m.Overall}\n" +
                      string.Join("   ", Enum.GetValues<IssueGroup>().Select(g => $"{g}: {m.GroupCounts[g]}"));
         stats.Text = $"{m.Words} words · {m.Characters} characters · {Math.Max(1, (int)Math.Ceiling(m.ReadingMinutes))} min read · readability {m.Readability:0} ({m.ReadabilityLabel}) · tone: {string.Join(", ", m.Tones.Select(t => t.name))}";
         Underline();
@@ -120,12 +131,13 @@ public sealed class MainWindow : Form
     {
         aiCheck?.Cancel();
         var cts = aiCheck = new CancellationTokenSource();
+        var checkedRevision = revision;
         try
         {
             await Task.Delay(1500, cts.Token);
             if (snapshot != Norm(editor.Text)) return;
             var found = await Rewriter.Proofread(snapshot, Store.Shared.Options(), cts.Token);
-            if (cts.IsCancellationRequested || IsDisposed || snapshot != Norm(editor.Text)) return;
+            if (cts.IsCancellationRequested || IsDisposed || checkedRevision != revision || !ReferenceEquals(aiCheck, cts) || snapshot != Norm(editor.Text)) return;
             aiText = snapshot; aiIssues = found;
             Recheck();
         }
@@ -161,17 +173,25 @@ public sealed class MainWindow : Form
         cards.Controls.Clear();
         var visible = VisibleIssues;
         if (visible.Count == 0)
+        {
             cards.Controls.Add(new Label { Text = issues.Count == 0 ? "✓ No suggestions found." : "No matches. Clear search or change filters.", AutoSize = true, ForeColor = Color.SeaGreen, Font = new Font("Segoe UI", 12f, FontStyle.Bold), Padding = new Padding(10) });
+            if (!string.IsNullOrEmpty(suggestionQuery.Text) || aiOnly.Checked) {
+                var reset = new Button { Text = "Clear filters", AutoSize = true };
+                reset.Click += (_, _) => { aiOnly.Checked = false; suggestionQuery.Clear(); BuildCards(); };
+                cards.Controls.Add(reset);
+            }
+        }
         foreach (var i in visible.Take(100))
         {
-            var card = new Panel { Width = 340, BackColor = Color.White, Padding = new Padding(10), Margin = new Padding(0, 0, 0, 8), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+            var card = new Panel { Width = 340, BackColor = Color.White, Padding = new Padding(14), Margin = new Padding(0, 0, 0, 10), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
             var inner = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
-            inner.Controls.Add(new Label { Text = $"{i.Group.Label().ToUpperInvariant()} · {i.Title}", ForeColor = i.Group.Color(), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), AutoSize = true });
+            inner.Controls.Add(new Label { Text = i.Title + (i.Source == IssueSource.AI ? " · AI" : ""), ForeColor = Color.FromArgb(40, 45, 53), Font = new Font("Segoe UI", 10f, FontStyle.Bold), AutoSize = true });
             if (i.Length <= 80) inner.Controls.Add(new Label { Text = i.Original, Font = new Font("Segoe UI", 10f, i.Replacements.Count > 0 ? FontStyle.Strikeout : FontStyle.Regular), ForeColor = Color.Gray, AutoSize = true, MaximumSize = new Size(310, 0) });
             foreach (var r in i.Replacements.Take(3))
             {
-                var b = new Button { Text = r.Length == 0 ? "Remove" : r, AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = i.Group.Color(), ForeColor = Color.White, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), MaximumSize = new Size(310, 0) };
-                b.FlatAppearance.BorderSize = 0;
+                var color = i.Group.Color();
+                var b = new Button { Text = r.Length == 0 ? "Remove" : r, AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(235 + color.R / 13, 235 + color.G / 13, 235 + color.B / 13), ForeColor = Color.FromArgb(35, 40, 48), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), MaximumSize = new Size(310, 0), Padding = new Padding(6, 3, 6, 3) };
+                b.FlatAppearance.BorderColor = Color.FromArgb(210, 215, 220);
                 var issue = i; var rep = r;
                 b.Click += (_, _) => Apply(issue, rep);
                 inner.Controls.Add(b);
@@ -180,7 +200,7 @@ public sealed class MainWindow : Form
             var row = new FlowLayoutPanel { AutoSize = true };
             var dismiss = new LinkLabel { Text = "Dismiss", AutoSize = true };
             var dIssue = i;
-            dismiss.Click += (_, _) => { dismissed.Add(dIssue.Key); issues.Remove(dIssue); BuildCards(); };
+            dismiss.Click += (_, _) => { dismissed.Add(dIssue.Key); Recheck(); };
             row.Controls.Add(dismiss);
             var copy = new LinkLabel { Text = "Copy fix", AutoSize = true };
             copy.Click += (_, _) => Clipboard.SetText(SuggestionTools.CopyText(dIssue));
@@ -203,12 +223,13 @@ public sealed class MainWindow : Form
     void Apply(Issue i, string replacement)
     {
         var text = Norm(editor.Text);
-        if (TextUtil.Sub(text, i.Start, i.Length) != i.Original) { Recheck(); return; }
+        if (replacement == i.Original || i.Start < 0 || i.Length <= 0 || i.Start > text.Length || i.Length > text.Length - i.Start || TextUtil.Sub(text, i.Start, i.Length) != i.Original) { Recheck(); return; }
         var raw = editor.Text;
         int rawStart = TextUtil.RawOffset(raw, i.Start), rawEnd = TextUtil.RawOffset(raw, i.End);
         editor.Select(rawStart, rawEnd - rawStart);
         editor.SelectedText = replacement;
         Store.Shared.Prefs.FixesAccepted++;
+        Store.Shared.DraftText = editor.Text; Store.Shared.Save();
         Recheck();
     }
 
@@ -220,8 +241,11 @@ public sealed class MainWindow : Form
     void ApplyBatch(IEnumerable<Issue> suggestions)
     {
         var text = Norm(editor.Text);
-        text = Rewriter.ApplyIssues(text, suggestions);
-        editor.Text = text;
+        var fixedText = Rewriter.ApplyIssues(text, suggestions);
+        if (fixedText == text) return;
+        editor.SelectAll();
+        editor.SelectedText = fixedText;
+        Store.Shared.DraftText = editor.Text; Store.Shared.Save();
         Recheck();
     }
 
@@ -239,6 +263,7 @@ public sealed class MainWindow : Form
     {
         var src = editor.SelectionLength > 0 ? editor.SelectedText : editor.Text;
         var full = editor.Text;
+        var sourceRevision = revision;
         int start = editor.SelectionLength > 0 ? editor.SelectionStart : 0;
         int length = src.Length;
         if (src.Trim().Length == 0) return;
@@ -249,7 +274,7 @@ public sealed class MainWindow : Form
             {
                 var v = await Rewriter.Versions(src.Replace("\r\n", "\n"), mode, count: 1, options: Store.Shared.Options());
                 if (v.Count == 0) { MessageBox.Show(mode.WorksOffline() ? "No changes needed." : "This style needs a local AI model (install Ollama).", "Just Type It"); return; }
-                if (editor.Text != full) { Clipboard.SetText(v[0]); MessageBox.Show("The draft changed. The result is on your clipboard instead.", "Just Type It"); return; }
+                if (revision != sourceRevision || editor.Text != full) { Clipboard.SetText(v[0]); MessageBox.Show("The draft changed. The result is on your clipboard instead.", "Just Type It"); return; }
                 editor.Select(start, length);
                 editor.SelectedText = v[0];
             });
@@ -302,4 +327,5 @@ public sealed class MainWindow : Form
     internal void TestFixCorrectness() => ApplyBatch(VisibleIssues.Where(i => i.Group == IssueGroup.Correctness));
     internal void TestAIOnly(bool value) { aiOnly.Checked = value; }
     internal void TestNavigate() => NavigateSuggestion(false);
+    internal void TestBatchUndo() => editor.Undo();
 }

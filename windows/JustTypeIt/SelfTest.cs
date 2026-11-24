@@ -39,6 +39,8 @@ static class SelfTest
                 Record("Editor search filters visible suggestions", ui.TestVisibleCount == 1);
                 ui.TestFixCorrectness();
                 Record("Fix correctness respects search", ui.TestText.Contains("He doesn't") && ui.TestText.Contains("Their going"));
+                ui.TestBatchUndo();
+                Record("Batch correction supports undo", ui.TestText.Contains("He dont"));
                 ui.TestSearch(""); ui.TestNavigate();
                 ui.TestAIOnly(true);
                 Record("AI-only view excludes deterministic suggestions", ui.TestVisibleCount == 0);

@@ -20,6 +20,14 @@ The checking happens **on your Mac**. It uses Apple's built-in spelling and gram
 
 ## Features
 
+### What's new in 1.8 — cleaner review, safer edits
+- **Calmer interface:** clearer Writing review header, readable wrapping category filters, one search field, and advanced controls in Review options. Empty filtered results offer a reset action instead of implying the writing is error-free.
+- **Correction cards:** visible correction first, an explicit “Why this suggestion?” button, softer high-contrast correction buttons, and consistent AI labelling. Filters now apply to the editor highlights as well as the list.
+- **Rewrite preview:** the original and change comparison collapse out of the way; the editable result is the main focus. Seven Quick Actions and English/Spanish translation remain in place.
+- **Safer acceptance:** a hint without a replacement cannot delete text. Rejected/stale edits do not count as accepted; the editor and model update together; undo is tested. Obsolete AI work is invalidated by edits and document switches—even an edit-away/edit-back sequence.
+- **Safer installation:** the build script asks the running app to quit and save before replacing it, rather than force-killing it. Saving immediately also cancels older pending saves.
+- [Validation and limits for 1.8](docs/REVIEW-1.8.md).
+
 ### What's new in 1.7 — 22 focused upgrades
 > **Windows 1.7 download:** use the portable ZIP (extract it, then open `JustTypeIt.exe`). No 1.7 setup EXE is available: GitHub disabled Actions for the account, preventing the Windows installer/runtime job. Local Windows publishing and 107 engine tests passed; native Windows runtime checks remain unrun for this version.
 

@@ -22,8 +22,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>JustTypeIt</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.7</string>
-  <key>CFBundleVersion</key><string>10</string>
+  <key>CFBundleShortVersionString</key><string>1.8</string>
+  <key>CFBundleVersion</key><string>11</string>
   <key>NSHumanReadableCopyright</key><string>© 2026 Stefano Roman Gunness. MIT License.</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
@@ -61,7 +61,18 @@ codesign --force --options runtime --entitlements build/entitlements.plist \
   --sign "Just Type It Local Signing" --keychain "$HOME/Library/Keychains/justtypeit-signing.keychain-db" \
   --identifier com.stefano.justtypeit "$APP"
 
-pkill -x JustTypeIt 2>/dev/null || true
+if pgrep -x JustTypeIt >/dev/null; then
+  # Ask AppKit to quit so pending documents are saved before replacing the executable.
+  osascript -e 'tell application id "com.stefano.justtypeit" to quit' >/dev/null
+  for attempt in {1..50}; do
+    if ! pgrep -x JustTypeIt >/dev/null; then break; fi
+    sleep 0.1
+  done
+  if pgrep -x JustTypeIt >/dev/null; then
+    echo "Just Type It is still running; installation stopped without replacing it."
+    exit 1
+  fi
+fi
 mkdir -p ~/Applications
 rm -rf ~/Applications/"Just Type It.app"
 cp -R "$APP" ~/Applications/

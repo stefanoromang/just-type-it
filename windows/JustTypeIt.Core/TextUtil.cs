@@ -40,7 +40,7 @@ public static class TextUtil
     }
 
     public static string Sub(string text, int start, int length) =>
-        start < 0 || length < 0 || start + length > text.Length ? "" : text.Substring(start, length);
+        start < 0 || length < 0 || start > text.Length || length > text.Length - start ? "" : text.Substring(start, length);
 
     public static string MatchCase(string target, string source)
     {

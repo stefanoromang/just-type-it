@@ -66,7 +66,7 @@ public sealed class RewriteWindow : Form
         AutoScaleMode = AutoScaleMode.Dpi;
 
         var root = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
-        var originalBox = new Label { Text = text.Length > 400 ? text[..400] + "…" : text, Dock = DockStyle.Top, AutoSize = false, Height = 64, ForeColor = Color.DimGray, BackColor = Color.FromArgb(245, 245, 245), Padding = new Padding(8) };
+        var originalBox = new Label { Text = "ORIGINAL\n" + (text.Length > 240 ? text[..240] + "…" : text), Dock = DockStyle.Top, AutoSize = false, Height = 70, ForeColor = Color.DimGray, BackColor = Color.FromArgb(246, 247, 249), Padding = new Padding(10) };
         var customRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
         var customGo = new Button { Text = "Rewrite", AutoSize = true };
         customGo.Click += (_, _) => { if (custom.Text.Trim().Length > 0) Go(RewriteMode.Improve, custom.Text.Trim()); };
@@ -96,7 +96,7 @@ public sealed class RewriteWindow : Form
         configure.Click += (_, _) => Customize();
         root.Controls.Add(configure);
         root.Controls.Add(originalBox);
-        root.Controls.Add(new Label { Text = "Rewrite", Font = new Font("Segoe UI", 13f, FontStyle.Bold), Dock = DockStyle.Top, Height = 32 });
+        root.Controls.Add(new Label { Text = "Rewrite your selection", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Dock = DockStyle.Top, Height = 38 });
         root.Controls.Add(bottom);
         Controls.Add(root);
         BuildStyles();
@@ -116,6 +116,7 @@ public sealed class RewriteWindow : Form
 
     void BuildStyles()
     {
+        foreach (Control control in styles.Controls.Cast<Control>().ToArray()) control.Dispose();
         styles.Controls.Clear();
         var modes = showAll ? Enum.GetValues<RewriteMode>() : RewriteModes.Normalize(Store.Shared.Prefs.QuickActions);
         foreach (var m in modes)

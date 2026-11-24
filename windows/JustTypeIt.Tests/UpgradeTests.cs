@@ -60,6 +60,10 @@ public class UpgradeTests
         Assert.Equal("Budget review", SuggestionTools.SubjectLine("\nSubject: Budget review\nextra"));
         Assert.Equal("Reunión", SuggestionTools.SubjectLine("Asunto: Reunión"));
     }
+    [Fact] public void InvalidSubstringRangesAreRejected() {
+        Assert.Equal("", TextUtil.Sub("abc", -1, 1));
+        Assert.Equal("", TextUtil.Sub("abc", 1, int.MaxValue));
+    }
     [Fact] public void Cycle15Search() {
         var issues = Issues();
         Assert.Same(issues[1], Assert.Single(SuggestionTools.Visible(issues, query: " THE ")));

@@ -50,6 +50,10 @@ if panel == nil && NSWorkspace.shared.frontmostApplication?.processIdentifier !=
 }
 results.append(("⌃⌥R opens the Rewrite panel", panel != nil, ""))
 guard let panel else { finish() }
+if let originalToggle = find(panel, { str($0, kAXRoleAttribute) == "AXDisclosureTriangle" || (str($0, kAXTitleAttribute) + str($0, kAXDescriptionAttribute)).hasPrefix("Original ·") }) {
+    AXUIElementPerformAction(originalToggle, kAXPressAction as CFString)
+    usleep(200_000)
+}
 let shows = find(panel, { str($0, kAXValueAttribute).hasPrefix(String(original.prefix(15))) || str($0, kAXDescriptionAttribute).hasPrefix(String(original.prefix(15))) }) != nil
 results.append(("Panel shows the highlighted text", shows, ""))
 

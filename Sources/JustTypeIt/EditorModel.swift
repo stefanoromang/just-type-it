@@ -31,12 +31,15 @@ final class EditorModel: ObservableObject {
     private var ignored: Set<String> = []
     private var aiIssues: [Issue] = []
     private var lastAIText = ""
+    private var revision = UUID()
+    private var activeAIRequest = UUID()
 
     var visibleIssues: [Issue] {
         SuggestionTools.visible(issues, group: filter, query: suggestionQuery, priority: priorityOrder, aiOnly: aiOnly)
     }
 
     func load(_ doc: Document) {
+        revision = UUID(); activeAIRequest = UUID(); aiChecking = false
         aiTask?.cancel(); checkTask?.cancel(); metricsTask?.cancel()
         store.saveNow()
         docID = doc.id
@@ -54,6 +57,7 @@ final class EditorModel: ObservableObject {
     func textChanged(_ new: String) {
         guard new != text else { return }
         aiTask?.cancel()
+        revision = UUID(); activeAIRequest = UUID(); aiChecking = false
         let delta = (new as NSString).length - (text as NSString).length
         text = new
         // Shift suggestions after an edit so underlines stay on the right words until the next check.
@@ -67,6 +71,9 @@ final class EditorModel: ObservableObject {
             aiIssues = aiIssues.compactMap(shift)
             issues = issues.compactMap(shift)
             applyHighlights()
+        } else {
+            aiIssues = []
+            issues = issues.filter { TextUtil.substring(new, $0.range) == $0.original }
         }
         persist()
         recheck(immediate: false)
@@ -82,7 +89,9 @@ final class EditorModel: ObservableObject {
 
     func recheck(immediate: Bool) {
         checkTask?.cancel()
-        if !store.prefs.aiChecks { aiTask?.cancel(); aiIssues = [] }
+        revision = UUID(); activeAIRequest = UUID(); aiChecking = false
+        aiTask?.cancel()
+        if !store.prefs.aiChecks { aiTask?.cancel(); aiIssues = []; activeAIRequest = UUID(); aiChecking = false }
         checkTask = Task {
             if !immediate { try? await Task.sleep(nanoseconds: 250_000_000) }
             guard !Task.isCancelled else { return }
@@ -97,12 +106,16 @@ final class EditorModel: ObservableObject {
         let opts = CheckOptions.from(store.prefs, goals: goals)
         var found = RuleEngine.check(text, options: opts)
         let ruleRanges = found
+        aiIssues = aiIssues.filter { TextUtil.substring(text, $0.range) == $0.original }
         for a in aiIssues where !ruleRanges.contains(where: { NSIntersectionRange($0.range, a.range).length > 0 }) {
             found.append(a)
         }
+        let previousSelection = issues.first { $0.id == selectedIssueID }
         issues = found.filter { !ignored.contains(key($0)) && (!store.prefs.correctnessOnly || $0.group == .correctness) }.sorted { $0.range.location < $1.range.location }
         scheduleMetrics()
-        if let sel = selectedIssueID, !issues.contains(where: { $0.id == sel }) { selectedIssueID = nil }
+        if let previousSelection {
+            selectedIssueID = issues.first { $0.range == previousSelection.range && $0.kind == previousSelection.kind && $0.original == previousSelection.original }?.id
+        }
         applyHighlights()
     }
 
@@ -130,12 +143,16 @@ final class EditorModel: ObservableObject {
     }
 
     func runAI() async {
+        guard AIEngine.available, !Task.isCancelled else { return }
         let snapshot = text
+        let checkedRevision = revision
+        let request = UUID()
+        activeAIRequest = request
         aiChecking = true
-        defer { aiChecking = false }
+        defer { if activeAIRequest == request { aiChecking = false } }
         let found = await AIEngine.deepCheck(snapshot, goals: goals, dialect: store.prefs.dialect, brand: store.prefs.brandTone,
                                              existing: issues.filter { $0.source != .ai })
-        guard !Task.isCancelled, snapshot == text else { return }
+        guard !Task.isCancelled, snapshot == text, checkedRevision == revision, activeAIRequest == request else { return }
         lastAIText = snapshot
         aiIssues = found
         runRules()
@@ -143,44 +160,51 @@ final class EditorModel: ObservableObject {
 
     // MARK: Actions
 
-    func accept(_ issue: Issue, replacement: String? = nil) {
-        let rep = replacement ?? issue.replacements.first ?? ""
-        guard TextUtil.substring(text, issue.range) == issue.original else { recheck(immediate: true); return }
+    @discardableResult func accept(_ issue: Issue, replacement: String? = nil) -> Bool {
+        guard let rep = replacement ?? issue.replacements.first else { return false }
+        let length = text.utf16.count
+        guard issue.range.location >= 0, issue.range.length > 0, issue.range.location <= length,
+              issue.range.length <= length - issue.range.location else { return false }
+        guard TextUtil.substring(text, issue.range) == issue.original else { recheck(immediate: true); return false }
         var finalRep = rep
         // Removing a phrase at a sentence start: capitalize what follows.
         if rep.isEmpty, issue.range.location == 0 || TextUtil.substring(text, NSRange(location: max(0, issue.range.location - 2), length: min(2, issue.range.location))).contains(where: { ".!?\n".contains($0) }) {
             let next = NSRange(location: NSMaxRange(issue.range), length: 1)
             if NSMaxRange(next) <= (text as NSString).length {
                 let ch = TextUtil.substring(text, next)
-                replace(NSRange(location: issue.range.location, length: issue.range.length + 1), with: ch.uppercased())
+                guard replace(NSRange(location: issue.range.location, length: issue.range.length + 1), with: ch.uppercased()) else { return false }
                 store.recordAccept(issue)
-                return
+                return true
             }
         }
         if rep.isEmpty, issue.range.location > 0, TextUtil.substring(text, NSRange(location: issue.range.location - 1, length: 1)) == " ",
            NSMaxRange(issue.range) < (text as NSString).length, TextUtil.substring(text, NSRange(location: NSMaxRange(issue.range), length: 1)).first.map({ ",.;:!?".contains($0) }) == true {
-            replace(NSRange(location: issue.range.location - 1, length: issue.range.length + 1), with: "")
+            guard replace(NSRange(location: issue.range.location - 1, length: issue.range.length + 1), with: "") else { return false }
             store.recordAccept(issue)
-            return
+            return true
         }
         if finalRep.isEmpty == false, issue.original.first?.isUppercase == true, finalRep.first?.isLowercase == true, issue.range.location == 0 {
             finalRep = finalRep.prefix(1).uppercased() + finalRep.dropFirst()
         }
-        replace(issue.range, with: finalRep)
+        guard replace(issue.range, with: finalRep) else { return false }
         store.recordAccept(issue)
+        return true
     }
 
-    func replace(_ range: NSRange, with s: String) {
+    @discardableResult func replace(_ range: NSRange, with s: String) -> Bool {
         guard range.location >= 0, range.length >= 0, range.location <= text.utf16.count,
-              range.length <= text.utf16.count - range.location, Range(range, in: text) != nil else { return }
-        if let tv = textView, tv.shouldChangeText(in: range, replacementString: s) {
+              range.length <= text.utf16.count - range.location, Range(range, in: text) != nil,
+              TextUtil.substring(text, range) != s else { return false }
+        if let tv = textView {
+            guard tv.string == text, tv.shouldChangeText(in: range, replacementString: s) else { return false }
             tv.textStorage?.replaceCharacters(in: range, with: s)
-            tv.didChangeText()
             tv.setSelectedRange(NSRange(location: range.location + (s as NSString).length, length: 0))
+            tv.didChangeText()
+            if text != tv.string { textChanged(tv.string) }
         } else {
-            guard textView == nil else { return }
             textChanged((text as NSString).replacingCharacters(in: range, with: s))
         }
+        return true
     }
 
     func dismiss(_ issue: Issue) {
@@ -215,8 +239,21 @@ final class EditorModel: ObservableObject {
     }
 
     func fixCorrectness() {
-        let fixed = SuggestionTools.applying(visibleIssues.filter { $0.group == .correctness }, to: text)
-        if fixed != text { setText(fixed) }
+        let list = visibleIssues.filter { $0.group == .correctness && !$0.replacements.isEmpty && $0.range.length <= 80 }.sorted { $0.range.location > $1.range.location }
+        var last = Int.max
+        textView?.undoManager?.beginUndoGrouping()
+        defer { textView?.undoManager?.endUndoGrouping() }
+        for issue in list where NSMaxRange(issue.range) <= last {
+            if accept(issue) { last = issue.range.location }
+        }
+    }
+
+    var hasSuggestionFilters: Bool { filter != nil || !suggestionQuery.isEmpty || aiOnly || correctnessFocus }
+
+    func clearSuggestionFilters() {
+        filter = nil; suggestionQuery = ""; aiOnly = false
+        if correctnessFocus { correctnessFocus = false }
+        applyHighlights()
     }
 
     func select(_ issue: Issue) {
@@ -255,8 +292,8 @@ final class EditorModel: ObservableObject {
         lm.removeTemporaryAttribute(.underlineStyle, forCharacterRange: full)
         lm.removeTemporaryAttribute(.underlineColor, forCharacterRange: full)
         lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full)
-        for i in issues where NSMaxRange(i.range) <= full.length {
-            if filter != nil, i.group != filter { continue }
+        for i in visibleIssues where i.range.location >= 0 && i.range.location <= full.length && i.range.length <= full.length - i.range.location {
+            guard TextUtil.substring(tv.string, i.range) == i.original else { continue }
             let style: NSUnderlineStyle = i.range.length > 40 ? [.single, .patternDot] : [.thick, .single]
             lm.addTemporaryAttributes([.underlineStyle: style.rawValue, .underlineColor: i.group.nsColor], forCharacterRange: i.range)
             if i.id == selectedIssueID {
