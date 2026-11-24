@@ -21,6 +21,8 @@ The checking happens **on your Mac**. It uses Apple's built-in spelling and gram
 ## Features
 
 ### What's new in 1.8 — cleaner review, safer edits
+> Windows 1.8 is available as a **portable ZIP**. GitHub Actions remains disabled for the account, so there is no new setup installer or Windows runtime CI result for this version. Local engine tests and cross-build passed.
+
 - **Calmer interface:** clearer Writing review header, readable wrapping category filters, one search field, and advanced controls in Review options. Empty filtered results offer a reset action instead of implying the writing is error-free.
 - **Correction cards:** visible correction first, an explicit “Why this suggestion?” button, softer high-contrast correction buttons, and consistent AI labelling. Filters now apply to the editor highlights as well as the list.
 - **Rewrite preview:** the original and change comparison collapse out of the way; the editable result is the main focus. Seven Quick Actions and English/Spanish translation remain in place.

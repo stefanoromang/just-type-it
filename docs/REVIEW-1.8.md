@@ -35,6 +35,6 @@ Improved the existing native Mac/Windows apps, not a new web shell. No dependenc
 
 ## Publication limits
 
-GitHub Actions was disabled for this user at the prior release. Recheck is required when publishing. If still disabled, no CI success or Windows native runtime pass will be claimed; only locally built portable Windows packaging is available. Existing setup installers are not the new version.
+GitHub Actions was rechecked during publication: manual dispatch returned **HTTP 422: Actions has been disabled for this user**. No CI success or Windows native runtime pass is claimed for 1.8. The locally built self-contained Windows x64 portable ZIP is available; no 1.8 setup EXE exists. Existing setup installers are not the new version. Repository source and the installed, locally signed Mac app were updated successfully.
 
 No exhaustive all-app compatibility check, Windows physical-screen review, accessibility certification, semantic AI proof, or guarantee of perfect grammar was performed. Sensitive writing and translations need human review.
