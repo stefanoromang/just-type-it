@@ -21,6 +21,8 @@ The checking happens **on your Mac**. It uses Apple's built-in spelling and gram
 ## Features
 
 ### What's new in 1.7 — 22 focused upgrades
+> **Windows 1.7 download:** use the portable ZIP (extract it, then open `JustTypeIt.exe`). No 1.7 setup EXE is available: GitHub disabled Actions for the account, preventing the Windows installer/runtime job. Local Windows publishing and 107 engine tests passed; native Windows runtime checks remain unrun for this version.
+
 - **Eight new work actions:** More empathetic, More direct, Email subject, Extract action items, Write a follow-up, Politely decline, Executive summary, and Meeting agenda. Choose them under **More styles…** or assign them to your seven Quick Actions. There are 27 built-in actions in total; generative actions need Apple Intelligence on Mac or a local Ollama model on Windows.
 - **Six pre-send additions:** Spanish attachment mentions, unfilled template fields, ambiguous numeric dates, Spanish harsh-tone phrases, promised-but-missing links, and paragraphs over 120 words. These are reminders, not proof that an attachment is missing or a date is wrong. Available in **Ready to send?** and the live suggestion summary.
 - **Seven suggestion tools:** Search the wording or proposed fix, sort by priority, focus on correctness only, show AI suggestions only, batch-fix visible correctness suggestions, navigate next/previous, and copy an individual correction. Filters explain when no results match. Mac shortcuts: ⌘⌥[ / ⌘⌥]; Windows: Ctrl+Alt+Up / Down.

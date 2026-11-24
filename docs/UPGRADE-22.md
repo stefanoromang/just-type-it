@@ -42,6 +42,12 @@ Implemented all 22 numbered capabilities on Mac and Windows. Tests are not the s
 - Mac native suggestion panel rendered and visually checked in both light and dark appearances at 390 × 700 points. Accessibility search control was exercised: entering a query changed the visible suggestion list. This is a targeted UI check, not an exhaustive accessibility certification.
 - A real protected rewrite retained `A729` and `24.99`. Added rejection tests for changed ID letters and changed decimal formatting, not merely digit counts. This does not prevent semantic errors.
 
+### Publication / runner limitation
+
+The repository update was pushed successfully. GitHub refused a manual workflow dispatch with **HTTP 422: Actions has been disabled for this user**. The repository's workflow definitions are active, but the account-level restriction prevents new Mac/Windows CI runs. No attempt was made to change billing, account settings or bypass that restriction.
+
+Consequently, the new Windows native editor runtime checks were added but **not executed on Windows** in this release. The 107 cross-platform engine tests, Windows release build, self-contained Windows publish, Mac native rendering checks and real Mac AI checks ran locally. A Windows x64 portable package was built locally and is the available Windows 1.7 download; there is **no new Windows setup installer** until a working Windows packaging runner is available. Do not mistake old-version setup assets for version 1.7.
+
 ### Performance and connected maintenance
 
 Live tone analysis now runs only when text changes, rather than every accessibility poll. Windows no longer rewrites an unchanged draft on preference changes; file writes use an atomic rename. Suggestion controls are disposed on rebuild and underline fonts are reused. Mac pending AI work is cancelled immediately on document edits/switches. Rewrite action lists and result previews have bounded scrolling.
@@ -51,7 +57,7 @@ The observed warmed Mac benchmark during development was about 1 ms for a short 
 ### Coverage limitations
 
 - Final unattended live tests were disrupted by focus switching to Outlook. They are not counted as passed. Previous 1.6.1 cross-app evidence remains documented separately; pure logic and CI checks do not prove every field works in 1.7.
-- Native Windows UI is built and runtime-checked on GitHub Windows, not visually reviewed on a physical Windows screen. Added runtime checks instantiate the actual editor, search suggestions, apply a scoped correctness fix, navigate, and filter deterministic suggestions out of AI-only view. Local Windows model generation was exercised with a fake server; real AI generation was checked on Mac.
+- Native Windows UI is built but its new runtime checks could not run because GitHub Actions is disabled for this account. Those checks instantiate the actual editor, search suggestions, apply a scoped correctness fix, navigate, and filter deterministic suggestions out of AI-only view. Local Windows model generation was exercised with a fake server; real AI generation was checked on Mac. No physical Windows screen review was done.
 - AI-only is a view of suggestions currently returned. It may be empty if AI is disabled/unavailable or sees no additional corrections.
 - Pre-send reminders cannot inspect sent attachments or infer date intent. They do not send messages, silently change dates or block sending.
 - Optional detail protection deliberately preserves numeric formatting and ID letters, so a valid localization/reordering can be rejected. Names and meaning still need human review.
