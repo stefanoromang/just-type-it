@@ -82,6 +82,10 @@ struct IssueCard: View {
     private var actions: some View {
         HStack(spacing: 14) {
             Button { model.dismiss(issue); onDone() } label: { Label("Dismiss", systemImage: "trash") }
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(SuggestionTools.copyText(issue), forType: .string)
+            } label: { Label("Copy fix", systemImage: "doc.on.doc") }
             if issue.kind.hasPrefix("Spelling") {
                 Button { model.addToDictionary(issue); onDone() } label: { Label("Add to dictionary", systemImage: "book") }
             }

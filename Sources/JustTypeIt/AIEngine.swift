@@ -92,7 +92,7 @@ enum AIEngine {
             guard var fixed = await run(instruction(for: s.text), s.text) else { continue }
             fixed = fixed.components(separatedBy: "\n").first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? fixed
             fixed = stripQuotes(fixed.trimmingCharacters(in: .whitespaces))
-            guard fixed != s.text, similarity(fixed, s.text) > 0.5 else { continue }
+            guard fixed != s.text, similarity(fixed, s.text) > 0.5, Rewriter.translationPreservesDetails(s.text, fixed) else { continue }
             // Drop edits that rules already cover, then join nearby edits into one readable suggestion.
             let raw = WordDiff.changes(from: s.text, to: fixed, merged: false).filter { d in
                 let range = NSRange(location: s.range.location + d.range.location, length: d.range.length)

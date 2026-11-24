@@ -58,6 +58,18 @@ public static class TextUtil
 
     public static int WordCount(string text) => Words(text).Count();
 
+    /// Maps a normalized LF offset back to the original RichTextBox text, including CRLF pairs.
+    public static int RawOffset(string text, int normalized)
+    {
+        int raw = 0, logical = 0;
+        while (raw < text.Length && logical < normalized)
+        {
+            if (text[raw] == '\r' && raw + 1 < text.Length && text[raw + 1] == '\n') raw++;
+            raw++; logical++;
+        }
+        return raw;
+    }
+
     /// Sentences, splitting on . ! ? and line breaks (abbreviations like "Mr." and "e.g." are kept together).
     public static List<Span> Sentences(string text)
     {

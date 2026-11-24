@@ -30,6 +30,8 @@ public sealed class Everywhere : IDisposable
     Rectangle measuredBounds;
     DateTime measuredAt;
     string checkSettings = "";
+    string toneText = "";
+    string? cachedTone;
     CancellationTokenSource? aiCts;
     string lastAIText = "";
     string aiText = "";
@@ -76,7 +78,7 @@ public sealed class Everywhere : IDisposable
         try
         {
             var prefs = Store.Shared.Prefs;
-            var settings = $"{string.Join(',', prefs.Languages)}|{prefs.Dialect}|{string.Join(',', prefs.Dictionary)}|{prefs.Passive}|{prefs.Hedging}|{prefs.Inclusive}|{prefs.AIEverywhere}";
+            var settings = $"{string.Join(',', prefs.Languages)}|{prefs.Dialect}|{string.Join(',', prefs.Dictionary)}|{prefs.Passive}|{prefs.Hedging}|{prefs.Inclusive}|{prefs.AIEverywhere}|{prefs.CorrectnessOnly}";
             if (settings != checkSettings) { checkSettings = settings; checkedText = null; issues.Clear(); marks.Clear(); measuredFor = ""; aiIssues.Clear(); aiCts?.Cancel(); lastAIText = ""; }
             if (PausedUntil is { } until) { if (DateTime.Now < until) { HideAll(); return; } PausedUntil = null; }
             var hwnd = GetForegroundWindow();
@@ -121,7 +123,8 @@ public sealed class Everywhere : IDisposable
                 ScheduleAI(el, text, opts);
                 Changed?.Invoke();
             }
-            var tone = Store.Shared.Prefs.ShowTone && Languages.Detect(text, Store.Shared.Prefs.Languages) == "en" ? Proactive.ToneEmoji(text) : null;
+            if (toneText != text) { toneText = text; cachedTone = Languages.Detect(text, Store.Shared.Prefs.Languages) == "en" ? Proactive.ToneEmoji(text) : null; }
+            var tone = Store.Shared.Prefs.ShowTone ? cachedTone : null;
             if (issues.Count == 0)
             {
                 overlay.Hide();

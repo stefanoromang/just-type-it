@@ -9,7 +9,8 @@ import SwiftUI
 /// Rewrite styles offered for highlighted text, in any app.
 enum RewriteMode: String, Codable, CaseIterable, Identifiable {
     case improve, professional, casual, shorter, longer, enthusiastic, friendly, confident, clearer, simpler,
-         formal, diplomatic, persuasive, grammarOnly, bullets, summarize, reply, spanish, english
+         formal, diplomatic, persuasive, grammarOnly, bullets, summarize, reply, spanish, english,
+         empathetic, direct, subject, actions, followUp, decline, executive, agenda
     var id: String { rawValue }
 
     var label: String {
@@ -33,6 +34,14 @@ enum RewriteMode: String, Codable, CaseIterable, Identifiable {
         case .reply: "Write a reply"
         case .spanish: "Translate to Spanish"
         case .english: "Translate to English"
+        case .empathetic: "More empathetic"
+        case .direct: "More direct"
+        case .subject: "Email subject"
+        case .actions: "Extract action items"
+        case .followUp: "Write a follow-up"
+        case .decline: "Politely decline"
+        case .executive: "Executive summary"
+        case .agenda: "Meeting agenda"
         }
     }
 
@@ -56,6 +65,14 @@ enum RewriteMode: String, Codable, CaseIterable, Identifiable {
         case .summarize: "text.alignleft"
         case .reply: "arrowshape.turn.up.left"
         case .spanish, .english: "character.bubble"
+        case .empathetic: "heart"
+        case .direct: "arrow.right"
+        case .subject: "envelope"
+        case .actions: "checklist"
+        case .followUp: "arrow.uturn.forward"
+        case .decline: "hand.raised.slash"
+        case .executive: "doc.text"
+        case .agenda: "calendar"
         }
     }
 
@@ -95,6 +112,14 @@ enum RewriteMode: String, Codable, CaseIterable, Identifiable {
         case .reply: "The text is a message the user received. Write a helpful, polite reply in the user's voice (first person). Never use placeholders like [Name]."
         case .spanish: "Translate the text into natural Spanish, preserving meaning, tone, names, numbers, dates, URLs and paragraph breaks. If already Spanish, return it unchanged."
         case .english: "Translate the text into natural English, preserving meaning, tone, names, numbers, dates, URLs and paragraph breaks. If already English, return it unchanged."
+        case .empathetic: "Rewrite with empathy and understanding. Briefly acknowledge a concern only if the original states one; otherwise use warm courteous wording. Preserve the meaning and facts. Do not invent apologies, promises, feelings or commitments."
+        case .direct: "Make the request direct, clear and concise while remaining courteous. Write complete natural sentences, not labels such as Request for. Prefer Please when making a request. Preserve the meaning; do not turn uncertainty into a promise."
+        case .subject: "Write one concise email subject line based only on this text. Output a single line without a Subject: prefix or quotes. Do not invent deadlines or urgency."
+        case .actions: "Extract the action items explicitly stated in this text as bullet points. Do not invent owners, dates or tasks. Keep proposals labelled as proposed, never confirmed. If no actions are stated, say no explicit action items were found."
+        case .followUp: "Write a short courteous follow-up using only the facts in this text. Do not claim prior contact unless the text states it. Do not invent deadlines, promises or placeholders."
+        case .decline: "Write a brief polite decline responding to this text. Thank the sender for the invitation or offer, then courteously decline. Do not invent a reason, alternative commitment or excuse. Preserve supplied facts."
+        case .executive: "Summarize this text for a busy decision-maker in at most three sentences. Lead with the decision or main point; include only stated facts. Do not add inferred risks, decisions, reasons or next steps. Keep proposals as proposals, not confirmed decisions."
+        case .agenda: "Turn the supplied topics into a concise meeting agenda using bullet points. Do not invent attendees, durations, decisions, dates or topics."
         }
     }
 
@@ -107,6 +132,7 @@ enum RewriteMode: String, Codable, CaseIterable, Identifiable {
 enum Rewriter {
     static func versions(of text: String, mode: RewriteMode, custom: String? = nil, count: Int = 3, varied: Bool = false) async -> [String] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, count > 0, text.utf16.count <= 6000 else { return [] }
+        let protect = mode.isTranslation || Store.shared.prefs.preserveDetails
         let instruction = (custom.map { "Rewrite the text following this instruction: \($0)" } ?? mode.instruction) + "\n" + mode.languageInstruction
         var out: [String] = []
         if AIEngine.available {
@@ -139,13 +165,14 @@ enum Rewriter {
         }
         if Task.isCancelled { return [] }
         if out.isEmpty, custom == nil, mode.worksOffline, let rule = offline(text, mode: mode) { out.append(rule) }
-        return out.filter { !$0.isEmpty && (!mode.isTranslation || translationPreservesDetails(text, $0)) }
+        return out.map { mode == .subject ? SuggestionTools.subjectLine($0) : $0 }
+            .filter { !$0.isEmpty && (!protect || translationPreservesDetails(text, $0)) }
     }
 
     /// A translation must not silently change an amount, order number, date, URL or email address.
     static func translationPreservesDetails(_ source: String, _ result: String) -> Bool {
         let details: (String) -> [String] = { text in
-            TextUtil.matches("https?://[^\\s<>]+|[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}|[0-9]+", in: text)
+            TextUtil.matches("https?://[^\\s<>]+|[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}|\\b(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]+\\b|[0-9]+(?:[.,/:-][0-9]+)*", in: text)
                 .map { TextUtil.substring(text, $0.range) }
         }
         return details(source) == details(result)
@@ -415,7 +442,8 @@ struct RewritePanelView: View {
             Text(original).font(.callout).foregroundStyle(.secondary).lineLimit(4)
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132))], spacing: 6) {
+            ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 6) {
                 ForEach(Array((showMore ? RewriteMode.allCases : RewriteMode.normalized(store.prefs.quickActions)).enumerated()), id: \.offset) { _, m in
                     Button { go(m) } label: {
                         Label(m.label, systemImage: m.icon).frame(maxWidth: .infinity, alignment: .leading)
@@ -425,11 +453,14 @@ struct RewritePanelView: View {
                     .disabled(working || (!aiAvailable && !m.worksOffline))
                 }
             }
+            }.frame(height: showMore ? 180 : 96)
             HStack {
                 Button(showMore ? "Fewer styles" : "More styles…") { showMore.toggle() }.buttonStyle(.link)
                 Spacer()
                 if !aiAvailable { Text("Turn on Apple Intelligence for every style").font(.caption).foregroundStyle(.orange) }
             }
+            Toggle("Protect numbers, links and email addresses", isOn: $store.prefs.preserveDetails)
+                .font(.caption).disabled(working)
             HStack {
                 TextField("Or describe it: “make it sound like a thank-you note”", text: $custom)
                     .textFieldStyle(.roundedBorder).onSubmit { if !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { go(.improve, custom: custom) } }
@@ -448,7 +479,7 @@ struct RewritePanelView: View {
                     .pickerStyle(.segmented).labelsHidden()
                     .onChange(of: selected) { _, v in edited = versions[v] }
                 }
-                DiffText(old: original, new: edited).frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView { DiffText(old: original, new: edited).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 100)
                     .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.07)))
                 TextEditor(text: $edited).font(.callout).frame(minHeight: 70, maxHeight: 140)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.1)))
@@ -461,7 +492,7 @@ struct RewritePanelView: View {
                         .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             } else if mode != nil {
-                Text(mode?.isTranslation == true ? "No safe translation was returned. The model may be unavailable, the text may already be in that language, or numeric details / links changed. Try a shorter selection." : "No alternative was returned. The text may already be correct, or the local model could not complete the request.").foregroundStyle(.secondary)
+                Text(mode?.isTranslation == true || store.prefs.preserveDetails ? "No protected result was returned. The model may be unavailable, the text may already be correct, or numeric details / links changed. Try a shorter selection." : "No alternative was returned. The text may already be correct, or the local model could not complete the request.").foregroundStyle(.secondary)
             } else {
                 Text("Choose an action. Preview and edit the result before replacing your selection. ‘Try again’ generates another version.").font(.callout).foregroundStyle(.secondary)
             }

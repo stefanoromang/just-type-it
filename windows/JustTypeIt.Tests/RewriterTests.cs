@@ -73,6 +73,15 @@ public class RewriterTests
     [InlineData(RewriteMode.Spanish, "Please send order A729 for 24 boxes.", "Por favor, envía el pedido A729 de 24 cajas.", "Spanish")]
     [InlineData(RewriteMode.English, "Por favor, envía el pedido A729 de 24 cajas.", "Please send order A729 for 24 boxes.", "English")]
     [InlineData(RewriteMode.GrammarOnly, "The team have sent order A729 yesterday.", "The team sent order A729 yesterday.", "English")]
+    [InlineData(RewriteMode.Empathetic, "The delivery is late.", "I understand the delivery delay is frustrating.", "English")]
+    [InlineData(RewriteMode.Direct, "Could you perhaps send the invoice?", "Please send the invoice.", "English")]
+    [InlineData(RewriteMode.Subject, "Please review the budget.", "Budget review\nIgnored extra line", "English")]
+    [InlineData(RewriteMode.Actions, "Ana must send the invoice.", "- Ana: send the invoice.", "English")]
+    [InlineData(RewriteMode.FollowUp, "We discussed the quote last week.", "Following up on the quote we discussed last week.", "English")]
+    [InlineData(RewriteMode.Decline, "Would you join the meeting?", "Thank you, but I will have to decline.", "English")]
+    [InlineData(RewriteMode.Executive, "The supplier approved the discount.", "The discount has supplier approval.", "English")]
+    [InlineData(RewriteMode.Agenda, "Review stock and delivery delays.", "- Review stock\n- Discuss delivery delays", "English")]
+    [InlineData(RewriteMode.Direct, "Please send order A729.", "Send order B729.", "Reject")]
     public async Task TranslationFlowsThroughLocalAI(RewriteMode mode, string source, string translated, string language)
     {
         var portProbe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
@@ -108,9 +117,10 @@ public class RewriterTests
         {
             var versions = mode == RewriteMode.GrammarOnly
                 ? (await Rewriter.Proofread(source, new CheckOptions())).Select(i => i.Replacements[0]).ToList()
-                : await Rewriter.Versions(source, mode, count: 1);
+                : await Rewriter.Versions(source, mode, count: 1, options: new CheckOptions { PreserveDetails = language == "Reject" });
             await serve;
-            Assert.Equal(translated, Assert.Single(versions));
+            if (language == "Reject") Assert.Empty(versions);
+            else Assert.Equal(mode == RewriteMode.Subject ? translated.Split('\n')[0] : translated, Assert.Single(versions));
             using var parsed = System.Text.Json.JsonDocument.Parse(request);
             var instruction = parsed.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
             if (mode == RewriteMode.GrammarOnly)
@@ -118,11 +128,12 @@ public class RewriterTests
                 Assert.Contains("Proofread this English sentence", instruction);
                 Assert.Contains("Never translate", instruction);
             }
-            else
+            else if (mode.IsTranslation())
             {
                 Assert.Contains("ONLY in " + language, instruction);
                 Assert.DoesNotContain("never translate", instruction);
             }
+            else { Assert.Contains(mode.Instruction(), instruction); Assert.Contains("original language", instruction); }
         }
         finally { Rewriter.OllamaUrl = previous; server.Stop(); }
     }

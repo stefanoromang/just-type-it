@@ -25,6 +25,7 @@ struct ScoreRing: View {
 
 struct SuggestionsPanel: View {
     @ObservedObject var model: EditorModel
+    @ObservedObject private var store = Store.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,6 +47,24 @@ struct SuggestionsPanel: View {
                 ForEach(IssueGroup.allCases) { g in chip(g, g.label, model.metrics.groupCounts[g] ?? 0, g.color) }
             }
             .padding(.horizontal, 10).padding(.bottom, 10)
+            TextField("Search suggestions or corrections", text: $model.suggestionQuery)
+                .textFieldStyle(.roundedBorder).padding(.horizontal, 12).padding(.bottom, 8)
+                .accessibilityLabel("Search suggestions")
+            HStack {
+                Toggle("Priority", isOn: $model.priorityOrder).toggleStyle(.checkbox)
+                Toggle("AI only", isOn: $model.aiOnly).toggleStyle(.checkbox)
+                Spacer()
+                Button { model.navigateSuggestion(backwards: true) } label: { Image(systemName: "chevron.up") }.help("Previous suggestion")
+                    .accessibilityLabel("Previous suggestion").disabled(model.visibleIssues.isEmpty)
+                Button { model.navigateSuggestion() } label: { Image(systemName: "chevron.down") }.help("Next suggestion")
+                    .accessibilityLabel("Next suggestion").disabled(model.visibleIssues.isEmpty)
+            }.font(.caption).padding(.horizontal, 12).padding(.bottom, 8)
+            HStack {
+                Toggle("Correctness only", isOn: $model.correctnessFocus).toggleStyle(.checkbox)
+                Spacer()
+                Button("Fix correctness") { model.fixCorrectness() }
+                    .disabled(!model.visibleIssues.contains { $0.group == .correctness && !$0.replacements.isEmpty })
+            }.font(.caption).padding(.horizontal, 12).padding(.bottom, 8)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -53,7 +72,7 @@ struct SuggestionsPanel: View {
                         if model.visibleIssues.isEmpty {
                             VStack(spacing: 10) {
                                 Image(systemName: "checkmark.seal.fill").font(.system(size: 40)).foregroundStyle(.green)
-                                Text(model.text.isEmpty ? "Start writing to see suggestions." : "Nothing to fix here.").foregroundStyle(.secondary)
+                                Text(model.text.isEmpty ? "Start writing to see suggestions." : model.issues.isEmpty ? "Nothing to fix here." : "No matching suggestions. Clear search or change the filters.").foregroundStyle(.secondary)
                             }.padding(.top, 50)
                         }
                         ForEach(model.visibleIssues) { i in IssueCard(issue: i, model: model).id(i.id) }

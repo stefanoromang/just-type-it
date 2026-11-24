@@ -33,6 +33,8 @@ struct JustTypeItApp: App {
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Button("Accept All Suggestions") { model.acceptAll() }
                     .keyboardShortcut("a", modifiers: [.command, .option])
+                Button("Next Suggestion") { model.navigateSuggestion() }.keyboardShortcut("]", modifiers: [.command, .option])
+                Button("Previous Suggestion") { model.navigateSuggestion(backwards: true) }.keyboardShortcut("[", modifiers: [.command, .option])
             }
         }
 
@@ -145,6 +147,7 @@ struct MenuBarContent: View {
             v ? Everywhere.shared.start() : Everywhere.shared.stop()
         }))
         Toggle("AI Suggestions in All Apps", isOn: $store.prefs.aiEverywhere)
+        Toggle("Correctness Only", isOn: $store.prefs.correctnessOnly)
         Menu("Pause Checking") {
             Button("For 1 Hour") { everywhere.pausedUntil = Date().addingTimeInterval(3600) }
             Button("Until Tomorrow") { everywhere.pausedUntil = Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)) }

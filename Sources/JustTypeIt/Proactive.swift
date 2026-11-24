@@ -98,11 +98,11 @@ enum Proactive {
             out.append(SendWarning(title: "\(errors) correctness issue\(errors == 1 ? "" : "s")", detail: "Spelling, grammar or punctuation mistakes are still in this message."))
         }
         let lower = text.lowercased()
-        if TextUtil.matches("\\b(attached|attachment|i've attached|please find attached|see attached|enclosed)\\b", in: lower).count > 0 {
+        if TextUtil.matches("\\b(attached|attachment|i've attached|please find attached|see attached|enclosed|adjunto|adjunta|adjuntos|adjuntas|archivo adjunto|te adjunto|le adjunto|anexo)\\b", in: lower).count > 0 {
             out.append(SendWarning(title: "Mentions an attachment", detail: "Make sure the file is actually attached before sending."))
         }
-        let harsh = ["unacceptable", "ridiculous", "stupid", "incompetent", "useless", "as i already said", "per my last email", "obviously", "for the last time", "i told you"]
-        if let h = harsh.first(where: { lower.contains($0) }) {
+        let harsh = ["unacceptable", "ridiculous", "stupid", "incompetent", "useless", "as i already said", "per my last email", "obviously", "for the last time", "i told you", "inaceptable", "ridículo", "ridícula", "incompetente", "inútil", "como ya te dije", "por última vez"]
+        if let h = harsh.first(where: { !TextUtil.matches("\\b" + NSRegularExpression.escapedPattern(for: $0) + "\\b", in: lower).isEmpty }) {
             out.append(SendWarning(title: "Tone may come across as harsh", detail: "“\(h)” can read as frustrated or blunt. Consider a softer phrasing."))
         }
         let shouting = TextUtil.matches("\\b[A-Z]{4,}\\b", in: text, caseInsensitive: false).filter {
@@ -113,6 +113,21 @@ enum Proactive {
         }
         if TextUtil.wordCount(text) > 250 {
             out.append(SendWarning(title: "Long message", detail: "This is over 250 words. Consider leading with the key point or using bullets."))
+        }
+        if !TextUtil.matches("\\[(?:your |insert |name|date|company|nombre|fecha|empresa)[^]\\n]*\\](?!\\()|\\{\\{[^}\\n]+\\}\\}|<(?:name|date|nombre|fecha)>", in: text).isEmpty {
+            out.append(SendWarning(title: "Unfilled placeholder", detail: "Replace template fields before sending. (Completa los campos de la plantilla.)"))
+        }
+        let ambiguous = TextUtil.matches("\\b(0?[1-9]|1[0-2])[/\\-](0?[1-9]|1[0-2])[/\\-](?:[0-9]{4}|[0-9]{2})\\b", in: text).contains {
+            Int(TextUtil.substring(text, $0.range(at: 1))) != Int(TextUtil.substring(text, $0.range(at: 2)))
+        }
+        if ambiguous { out.append(SendWarning(title: "Ambiguous date", detail: "Spell out the month so day/month order is clear. Do not change the date without checking.")) }
+        let linkPromised = !TextUtil.matches("\\b(?:here is (?:the|a) link|link below|use this link|enlace (?:a continuación|abajo)|aquí (?:está|tienes) el enlace)\\b", in: text).isEmpty
+        let linkNegated = !TextUtil.matches("\\b(?:no|not|without|sin)\\b[^.!?\\n]{0,25}\\b(?:link|enlace)\\b", in: text).isEmpty
+        if linkPromised && !linkNegated && TextUtil.matches("https?://|www\\.", in: text).isEmpty {
+            out.append(SendWarning(title: "Promised link is missing", detail: "You mention a link, but none appears in this message. (Falta el enlace mencionado.)"))
+        }
+        if text.split(separator: "\n").contains(where: { TextUtil.wordCount(String($0)) > 120 }) {
+            out.append(SendWarning(title: "Long paragraph", detail: "Break paragraphs over 120 words into smaller sections. This is a readability hint, not a grammar error."))
         }
         return out
     }

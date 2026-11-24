@@ -38,9 +38,9 @@ public static class RuleEngine
                 foreach (var i in local) { i.Start += pos; issues.Add(i); }
                 pos += line.Length + 1;
             }
-            return Dedupe(issues, text);
+            return Dedupe(issues, text).Where(i => !o.CorrectnessOnly || i.Group == IssueGroup.Correctness).ToList();
         }
-        return Dedupe(EnglishIssues(text, o), text);
+        return Dedupe(EnglishIssues(text, o), text).Where(i => !o.CorrectnessOnly || i.Group == IssueGroup.Correctness).ToList();
     }
 
     static List<Issue> OtherLanguage(string text, string lang, CheckOptions o)

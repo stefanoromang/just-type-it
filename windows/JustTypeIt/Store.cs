@@ -10,6 +10,8 @@ public sealed class Prefs
     public Dialect Dialect { get; set; } = Dialect.American;
     public List<string> Languages { get; set; } = new(JustTypeIt.Languages.Defaults);
     public List<RewriteMode> QuickActions { get; set; } = new(RewriteModes.Primary);
+    public bool PreserveDetails { get; set; }
+    public bool CorrectnessOnly { get; set; }
     public Goals DefaultGoals { get; set; } = new();
     public List<string> Dictionary { get; set; } = new();
     public List<StyleRule> StyleRules { get; set; } = new();
@@ -37,6 +39,7 @@ public sealed class Store
 
     public Prefs Prefs { get; private set; } = new();
     public string DraftText { get; set; } = "";
+    string? savedDraft;
 
     Store()
     {
@@ -72,10 +75,17 @@ public sealed class Store
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(Path.Combine(Dir, "prefs.json"), JsonSerializer.Serialize(Prefs, Json));
-            File.WriteAllText(Path.Combine(Dir, "draft.txt"), DraftText);
+            WriteAtomic(Path.Combine(Dir, "prefs.json"), JsonSerializer.Serialize(Prefs, Json));
+            if (savedDraft != DraftText) { WriteAtomic(Path.Combine(Dir, "draft.txt"), DraftText); savedDraft = DraftText; }
         }
         catch { }
+    }
+
+    static void WriteAtomic(string path, string text)
+    {
+        var temporary = path + ".new";
+        try { File.WriteAllText(temporary, text); File.Move(temporary, path, true); }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     public CheckOptions Options(Goals? goals = null) => new()
@@ -88,6 +98,8 @@ public sealed class Store
         Passive = Prefs.Passive,
         Hedging = Prefs.Hedging,
         Inclusive = Prefs.Inclusive,
+        PreserveDetails = Prefs.PreserveDetails,
+        CorrectnessOnly = Prefs.CorrectnessOnly,
         Spelling = WindowsSpellChecker.Shared,
     };
 

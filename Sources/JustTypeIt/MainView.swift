@@ -58,6 +58,7 @@ struct MainView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .openDocument)) { _ in openFile() }
         .onReceive(NotificationCenter.default.publisher(for: .exportDocument)) { _ in exportFile() }
+        .onChange(of: store.prefs.correctnessOnly) { _, _ in model.recheck(immediate: true) }
         .sheet(isPresented: $showGoals) { GoalsSheet(model: model) }
         .sheet(isPresented: $showRewrite) {
             if let src = rewriteSource {

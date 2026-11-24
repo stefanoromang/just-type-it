@@ -17,6 +17,7 @@ public enum RewriteMode
 {
     Improve, Professional, Casual, Shorter, Longer, Enthusiastic, Friendly, Confident, Clearer, Simpler,
     Formal, Diplomatic, Persuasive, GrammarOnly, Bullets, Summarize, Reply, Spanish, English,
+    Empathetic, Direct, Subject, Actions, FollowUp, Decline, Executive, Agenda,
 }
 
 public static class RewriteModes
@@ -28,7 +29,10 @@ public static class RewriteModes
         RewriteMode.Friendly => "Friendlier", RewriteMode.Confident => "More confident", RewriteMode.Clearer => "Clearer",
         RewriteMode.Simpler => "Simpler", RewriteMode.Formal => "More formal", RewriteMode.Diplomatic => "More diplomatic",
         RewriteMode.Persuasive => "More persuasive", RewriteMode.GrammarOnly => "Fix grammar only", RewriteMode.Bullets => "Bullet points",
-        RewriteMode.Summarize => "Summarize", RewriteMode.Spanish => "Translate to Spanish", RewriteMode.English => "Translate to English", _ => "Write a reply",
+        RewriteMode.Summarize => "Summarize", RewriteMode.Spanish => "Translate to Spanish", RewriteMode.English => "Translate to English",
+        RewriteMode.Empathetic => "More empathetic", RewriteMode.Direct => "More direct", RewriteMode.Subject => "Email subject",
+        RewriteMode.Actions => "Extract action items", RewriteMode.FollowUp => "Write a follow-up", RewriteMode.Decline => "Politely decline",
+        RewriteMode.Executive => "Executive summary", RewriteMode.Agenda => "Meeting agenda", _ => "Write a reply",
     };
 
     public static string Instruction(this RewriteMode m) => m switch
@@ -51,6 +55,14 @@ public static class RewriteModes
         RewriteMode.Summarize => "Summarize the text in one to three sentences.",
         RewriteMode.Spanish => "Translate the text into natural Spanish. Preserve meaning, tone, names, numbers, dates, URLs and paragraph breaks. If already Spanish, return unchanged.",
         RewriteMode.English => "Translate the text into natural English. Preserve meaning, tone, names, numbers, dates, URLs and paragraph breaks. If already English, return unchanged.",
+        RewriteMode.Empathetic => "Rewrite with empathy and understanding. Briefly acknowledge a concern only if the original states one; otherwise use warm courteous wording. Preserve the meaning and facts. Do not invent apologies, promises, feelings or commitments.",
+        RewriteMode.Direct => "Make the request direct, clear and concise while remaining courteous. Write complete natural sentences, not labels such as Request for. Prefer Please when making a request. Preserve the meaning; do not turn uncertainty into a promise.",
+        RewriteMode.Subject => "Write one concise email subject line based only on this text. Output a single line without a Subject: prefix or quotes. Do not invent deadlines or urgency.",
+        RewriteMode.Actions => "Extract the action items explicitly stated in this text as bullet points. Do not invent owners, dates or tasks. Keep proposals labelled as proposed, never confirmed. If no actions are stated, say no explicit action items were found.",
+        RewriteMode.FollowUp => "Write a short courteous follow-up using only the facts in this text. Do not claim prior contact unless the text states it. Do not invent deadlines, promises or placeholders.",
+        RewriteMode.Decline => "Write a brief polite decline responding to this text. Thank the sender for the invitation or offer, then courteously decline. Do not invent a reason, alternative commitment or excuse. Preserve supplied facts.",
+        RewriteMode.Executive => "Summarize this text for a busy decision-maker in at most three sentences. Lead with the decision or main point; include only stated facts. Do not add inferred risks, decisions, reasons or next steps. Keep proposals as proposals, not confirmed decisions.",
+        RewriteMode.Agenda => "Turn the supplied topics into a concise meeting agenda using bullet points. Do not invent attendees, durations, decisions, dates or topics.",
         _ => "The text is a message the user received. Write a polite reply in the user's voice. Never use placeholders like [Name].",
     };
 
@@ -215,7 +227,7 @@ public static class Rewriter
     /// Reject a translation that changes numeric details, links or email addresses.
     public static bool TranslationPreservesDetails(string source, string result)
     {
-        string[] Details(string text) => Regex.Matches(text, @"https?://[^\s<>]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|[0-9]+")
+        string[] Details(string text) => Regex.Matches(text, @"https?://[^\s<>]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\b(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]+\b|[0-9]+(?:[.,/:-][0-9]+)*")
             .Select(m => m.Value).ToArray();
         return Details(source).SequenceEqual(Details(result));
     }
@@ -291,6 +303,7 @@ public static class Rewriter
     public static async Task<List<string>> Versions(string text, RewriteMode mode, string? custom = null, int count = 3, CheckOptions? options = null, CancellationToken cancellationToken = default, bool varied = false)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 6000 || count <= 0 || cancellationToken.IsCancellationRequested) return new();
+        var protect = mode.IsTranslation() || options?.PreserveDetails == true;
         var instruction = (custom != null ? $"Rewrite the text following this instruction: {custom}" : mode.Instruction()) + "\n" + mode.LanguageInstruction();
         var outList = new List<string>();
         if (await AvailableModel() != null)
@@ -307,6 +320,7 @@ public static class Rewriter
         }
         if (cancellationToken.IsCancellationRequested) return new();
         if (outList.Count == 0 && custom == null && Offline(text, mode, options) is { } rule) outList.Add(rule);
-        return outList.Where(v => !mode.IsTranslation() || TranslationPreservesDetails(text, v)).ToList();
+        return outList.Select(v => mode == RewriteMode.Subject ? SuggestionTools.SubjectLine(v) : v)
+            .Where(v => v.Length > 0 && (!protect || TranslationPreservesDetails(text, v))).ToList();
     }
 }

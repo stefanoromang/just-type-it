@@ -28,7 +28,8 @@ enum RuleEngine {
             }
         }
         if allEnglish { issues += StyleChecks.documentWide(text, o) }
-        return dedupe(issues, text: text, o: o)
+        let result = dedupe(issues, text: text, o: o)
+        return o.correctnessOnly ? result.filter { $0.group == .correctness } : result
     }
 
     static func local(_ text: String, _ o: CheckOptions) -> [Issue] {

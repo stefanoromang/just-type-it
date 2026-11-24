@@ -20,6 +20,14 @@ The checking happens **on your Mac**. It uses Apple's built-in spelling and gram
 
 ## Features
 
+### What's new in 1.7 — 22 focused upgrades
+- **Eight new work actions:** More empathetic, More direct, Email subject, Extract action items, Write a follow-up, Politely decline, Executive summary, and Meeting agenda. Choose them under **More styles…** or assign them to your seven Quick Actions. There are 27 built-in actions in total; generative actions need Apple Intelligence on Mac or a local Ollama model on Windows.
+- **Six pre-send additions:** Spanish attachment mentions, unfilled template fields, ambiguous numeric dates, Spanish harsh-tone phrases, promised-but-missing links, and paragraphs over 120 words. These are reminders, not proof that an attachment is missing or a date is wrong. Available in **Ready to send?** and the live suggestion summary.
+- **Seven suggestion tools:** Search the wording or proposed fix, sort by priority, focus on correctness only, show AI suggestions only, batch-fix visible correctness suggestions, navigate next/previous, and copy an individual correction. Filters explain when no results match. Mac shortcuts: ⌘⌥[ / ⌘⌥]; Windows: Ctrl+Alt+Up / Down.
+- **Protected rewrites:** optional protection for numbers, order IDs, URLs and email addresses in every rewrite (translation remains protected). Strict matching can reject legitimate number reformatting; review the result. It does not guarantee meaning preservation.
+- **Connected improvements:** bounded/scrollable action menus, cached live tone calculations, cancellation of stale AI checks, Windows draft writes made atomic and skipped when unchanged, reusable underline fonts, disposed suggestion controls, safer CRLF selection offsets, and filters honored by batch fixes.
+- [Numbered 22-upgrade report, tests and limitations](docs/UPGRADE-22.md).
+
 ### What's new in 1.6.1 — automatic suggestions where you type
 - **Type directly in your app.** In supported editable fields, Just Type It automatically underlines mistakes. Click an underline to see the suggested correction and accept it in place; no manual copy into Just Type It is needed.
 - **Search fields now work too.** Ordinary search boxes are checked. Passwords, browser address bars and email-recipient fields remain excluded.

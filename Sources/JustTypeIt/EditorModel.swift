@@ -16,6 +16,13 @@ final class EditorModel: ObservableObject {
     @Published var docID: UUID?
     @Published var goals = Goals()
     @Published var status: String = ""
+    @Published var suggestionQuery = ""
+    @Published var priorityOrder = false
+    @Published var aiOnly = false
+    var correctnessFocus: Bool {
+        get { store.prefs.correctnessOnly }
+        set { store.prefs.correctnessOnly = newValue; recheck(immediate: true) }
+    }
 
     weak var textView: NSTextView?
     private let store = Store.shared
@@ -26,11 +33,11 @@ final class EditorModel: ObservableObject {
     private var lastAIText = ""
 
     var visibleIssues: [Issue] {
-        guard let filter else { return issues }
-        return issues.filter { $0.group == filter }
+        SuggestionTools.visible(issues, group: filter, query: suggestionQuery, priority: priorityOrder, aiOnly: aiOnly)
     }
 
     func load(_ doc: Document) {
+        aiTask?.cancel(); checkTask?.cancel(); metricsTask?.cancel()
         store.saveNow()
         docID = doc.id
         text = doc.text
@@ -39,12 +46,14 @@ final class EditorModel: ObservableObject {
         aiIssues = []
         lastAIText = ""
         selectedIssueID = nil
+        suggestionQuery = ""; aiOnly = false
         textView?.string = doc.text
         recheck(immediate: true)
     }
 
     func textChanged(_ new: String) {
         guard new != text else { return }
+        aiTask?.cancel()
         let delta = (new as NSString).length - (text as NSString).length
         text = new
         // Shift suggestions after an edit so underlines stay on the right words until the next check.
@@ -73,8 +82,9 @@ final class EditorModel: ObservableObject {
 
     func recheck(immediate: Bool) {
         checkTask?.cancel()
+        if !store.prefs.aiChecks { aiTask?.cancel(); aiIssues = [] }
         checkTask = Task {
-            if !immediate { try? await Task.sleep(nanoseconds: 350_000_000) }
+            if !immediate { try? await Task.sleep(nanoseconds: 250_000_000) }
             guard !Task.isCancelled else { return }
             runRules()
             scheduleAI()
@@ -90,7 +100,7 @@ final class EditorModel: ObservableObject {
         for a in aiIssues where !ruleRanges.contains(where: { NSIntersectionRange($0.range, a.range).length > 0 }) {
             found.append(a)
         }
-        issues = found.filter { !ignored.contains(key($0)) }.sorted { $0.range.location < $1.range.location }
+        issues = found.filter { !ignored.contains(key($0)) && (!store.prefs.correctnessOnly || $0.group == .correctness) }.sorted { $0.range.location < $1.range.location }
         scheduleMetrics()
         if let sel = selectedIssueID, !issues.contains(where: { $0.id == sel }) { selectedIssueID = nil }
         applyHighlights()
@@ -110,8 +120,8 @@ final class EditorModel: ObservableObject {
     }
 
     private func scheduleAI() {
-        guard store.prefs.aiChecks, AIEngine.available else { return }
         aiTask?.cancel()
+        guard store.prefs.aiChecks, AIEngine.available else { aiIssues = []; return }
         aiTask = Task {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             guard !Task.isCancelled, text != lastAIText, TextUtil.wordCount(text) >= 4 else { return }
@@ -125,7 +135,7 @@ final class EditorModel: ObservableObject {
         defer { aiChecking = false }
         let found = await AIEngine.deepCheck(snapshot, goals: goals, dialect: store.prefs.dialect, brand: store.prefs.brandTone,
                                              existing: issues.filter { $0.source != .ai })
-        guard snapshot == text else { return }
+        guard !Task.isCancelled, snapshot == text else { return }
         lastAIText = snapshot
         aiIssues = found
         runRules()
@@ -188,7 +198,7 @@ final class EditorModel: ObservableObject {
 
     func acceptAll(in group: IssueGroup? = nil) {
         // Apply from the end so earlier ranges stay valid.
-        let list = (group == nil ? issues : issues.filter { $0.group == group })
+        let list = visibleIssues.filter { group == nil || $0.group == group }
             .filter { !$0.replacements.isEmpty && $0.range.length < 60 }
             .sorted { $0.range.location > $1.range.location }
         var lastStart = Int.max
@@ -198,6 +208,15 @@ final class EditorModel: ObservableObject {
             lastStart = i.range.location
         }
         textView?.undoManager?.endUndoGrouping()
+    }
+
+    func navigateSuggestion(backwards: Bool = false) {
+        if let issue = SuggestionTools.next(visibleIssues, current: selectedIssueID, backwards: backwards) { select(issue) }
+    }
+
+    func fixCorrectness() {
+        let fixed = SuggestionTools.applying(visibleIssues.filter { $0.group == .correctness }, to: text)
+        if fixed != text { setText(fixed) }
     }
 
     func select(_ issue: Issue) {

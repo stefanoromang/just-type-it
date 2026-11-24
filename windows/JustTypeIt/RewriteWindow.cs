@@ -13,7 +13,7 @@ public sealed class RewriteWindow : Form
     readonly string original;
     readonly IntPtr sourceWindow;
     readonly InputHelper.SelectionSnapshot? sourceSelection;
-    readonly FlowLayoutPanel styles = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 6, 0, 6) };
+    readonly FlowLayoutPanel styles = new() { Dock = DockStyle.Top, Height = 150, AutoScroll = true, Padding = new Padding(0, 6, 0, 6) };
     readonly TextBox result = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10.5f) };
     readonly Label status = new() { Dock = DockStyle.Top, Height = 24, ForeColor = Color.Gray };
     readonly ComboBox versionPicker = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Visible = false };
@@ -88,6 +88,9 @@ public sealed class RewriteWindow : Form
         root.Controls.Add(result);
         root.Controls.Add(status);
         root.Controls.Add(customRow);
+        var protect = new CheckBox { Text = "Protect numbers, links and email addresses", Checked = Store.Shared.Prefs.PreserveDetails, Dock = DockStyle.Top, AutoSize = true };
+        protect.CheckedChanged += (_, _) => { Store.Shared.Prefs.PreserveDetails = protect.Checked; Store.Shared.Save(); };
+        root.Controls.Add(protect);
         root.Controls.Add(styles);
         var configure = new Button { Text = "Customize seven Quick Actions…", Dock = DockStyle.Top, Height = 30 };
         configure.Click += (_, _) => Customize();

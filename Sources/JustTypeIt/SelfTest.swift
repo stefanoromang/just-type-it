@@ -114,6 +114,9 @@ enum SelfTest {
     }
 
     static func run() -> Int32 {
+        if CommandLine.arguments.contains("--upgrade-ui") { return UpgradeTests.ui() }
+        if CommandLine.arguments.contains("--upgrade-ai") { return UpgradeTests.ai() }
+        if CommandLine.arguments.contains("--upgrade-22") { return UpgradeTests.run() }
         if CommandLine.arguments.contains("--rewrite") { return rewriteTest() }
         if CommandLine.arguments.contains("--benchmark") { return benchmark() }
         if let i = CommandLine.arguments.firstIndex(of: "--export-rules"), i + 1 < CommandLine.arguments.count {

@@ -93,6 +93,8 @@ public sealed class CheckOptions
     public bool Inclusive { get; set; } = true;
     public bool Hedging { get; set; } = true;
     public bool Consistency { get; set; } = true;
+    public bool CorrectnessOnly { get; set; }
+    public bool PreserveDetails { get; set; }
     /// Optional spell checker (Windows' built-in one in the app; absent in tests).
     public ISpellChecker? Spelling { get; set; }
 }

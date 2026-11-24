@@ -37,6 +37,13 @@ final class Everywhere: ObservableObject {
     private var lastAIRequest = ""
     private var checkSettings = ""
     private var layoutSignature = ""
+    private var toneText = ""
+    private var cachedTone: String?
+    private func tone(_ text: String) -> String? {
+        guard Store.shared.prefs.showTone else { return nil }
+        if toneText != text { toneText = text; cachedTone = Proactive.toneEmoji(text)?.emoji }
+        return cachedTone
+    }
     @Published private(set) var aiWorking = false
     @Published private(set) var fieldStatus = "Waiting for an editable text field"
     @Published var pausedUntil: Date?
@@ -137,7 +144,7 @@ final class Everywhere: ObservableObject {
             return
         }
         let prefs = Store.shared.prefs
-        let settings = "\(prefs.languages)|\(prefs.dialect)|\(prefs.dictionary)|\(prefs.aiEverywhere)|\(prefs.checkPassive)|\(prefs.checkHedging)|\(prefs.checkInclusive)|\(prefs.defaultGoals)|\(prefs.brandTone)|\(prefs.styleRules)"
+        let settings = "\(prefs.languages)|\(prefs.dialect)|\(prefs.dictionary)|\(prefs.aiEverywhere)|\(prefs.checkPassive)|\(prefs.checkHedging)|\(prefs.checkInclusive)|\(prefs.defaultGoals)|\(prefs.brandTone)|\(prefs.styleRules)|\(prefs.correctnessOnly)"
         if settings != checkSettings {
             checkSettings = settings
             checkedText = nil
@@ -240,7 +247,7 @@ final class Everywhere: ObservableObject {
         // Keep AI suggestions that still match the text and don't overlap rule suggestions.
         aiIssues = aiIssues.filter { TextUtil.substring(full, $0.range) == $0.original && !dismissed.contains(key($0)) }
         for a in aiIssues where !merged.contains(where: { NSIntersectionRange($0.range, a.range).length > 0 }) { merged.append(a) }
-        issues = merged.sorted { $0.range.location < $1.range.location }
+        issues = merged.filter { !Store.shared.prefs.correctnessOnly || $0.group == .correctness }.sorted { $0.range.location < $1.range.location }
         textOffset = offset
         layoutSignature = ""
     }
@@ -304,7 +311,7 @@ final class Everywhere: ObservableObject {
             issueCount = issues.count
             // A clean text box gets a small green check, so you can see Just Type It is watching.
             if issues.isEmpty, lastText == checkedText, TextUtil.wordCount(lastText) >= 3, let frame = elementFrame(el) {
-                badge.show(count: 0, worst: .correctness, tone: Store.shared.prefs.showTone ? Proactive.toneEmoji(lastText)?.emoji : nil, near: frame)
+                badge.show(count: 0, worst: .correctness, tone: tone(lastText), near: frame)
             } else if issues.isEmpty { badge.orderOut(nil) }
             return
         }
@@ -328,7 +335,7 @@ final class Everywhere: ObservableObject {
         issueCount = issues.count
         if out.isEmpty { overlay.orderOut(nil) } else { overlay.show(frame: frame, marks: out.map { ($0.0.group.nsColor, $0.1, $0.0.range.length > 40) }) }
         badge.show(count: issues.count, worst: issues.contains { $0.group == .correctness } ? IssueGroup.correctness : (issues.first?.group ?? .clarity),
-                   tone: Store.shared.prefs.showTone ? Proactive.toneEmoji(lastText)?.emoji : nil, near: frame)
+                   tone: tone(lastText), near: frame)
     }
 
     /// Reads typed AXValues safely; nil if the app returns anything else.

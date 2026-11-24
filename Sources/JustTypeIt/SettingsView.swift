@@ -29,6 +29,8 @@ struct SettingsView: View {
                 Toggle("Hedging and confidence", isOn: $store.prefs.checkHedging)
                 Toggle("Inclusive language", isOn: $store.prefs.checkInclusive)
                 Toggle("Consistency (spelling, numbers, dates, commas)", isOn: $store.prefs.checkConsistency)
+                Toggle("Correctness only (hide style advice)", isOn: $store.prefs.correctnessOnly)
+                Toggle("Protect numbers, links and email addresses in all rewrites", isOn: $store.prefs.preserveDetails)
             }
             Section("Default goals for new documents") {
                 Picker("Intent", selection: $store.prefs.defaultGoals.intent) { ForEach(Intent.allCases) { Text($0.label).tag($0) } }

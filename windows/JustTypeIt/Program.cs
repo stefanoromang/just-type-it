@@ -85,6 +85,9 @@ sealed class TrayApp : ApplicationContext
         var ai = new ToolStripMenuItem("AI suggestions in all apps (local Ollama)") { Checked = Store.Shared.Prefs.AIEverywhere, CheckOnClick = true };
         ai.CheckedChanged += (_, _) => { Store.Shared.Prefs.AIEverywhere = ai.Checked; Store.Shared.Save(); };
         menu.Items.Add(ai);
+        var correctness = new ToolStripMenuItem("Correctness only (hide style advice)") { Checked = Store.Shared.Prefs.CorrectnessOnly, CheckOnClick = true };
+        correctness.CheckedChanged += (_, _) => { Store.Shared.Prefs.CorrectnessOnly = correctness.Checked; Store.Shared.Save(); };
+        menu.Items.Add(correctness);
         var ac = new ToolStripMenuItem("Autocorrect obvious typos") { Checked = Store.Shared.Prefs.Autocorrect, CheckOnClick = true };
         ac.CheckedChanged += (_, _) => { Store.Shared.Prefs.Autocorrect = ac.Checked; Store.Shared.Save(); };
         menu.Items.Add(ac);

@@ -27,6 +27,23 @@ static class SelfTest
         try
         {
             Record("Shared rules load", RuleData.Shared.Grammar.Count > 90 && RuleData.Shared.SkippedRules == 0, $"{RuleData.Shared.Grammar.Count} rules");
+            var upgradePrefs = new Prefs { CorrectnessOnly = true, PreserveDetails = true, QuickActions = new() { RewriteMode.Agenda } };
+            var restoredPrefs = System.Text.Json.JsonSerializer.Deserialize<Prefs>(System.Text.Json.JsonSerializer.Serialize(upgradePrefs));
+            Record("Upgrade settings persist", restoredPrefs?.CorrectnessOnly == true && restoredPrefs.PreserveDetails && restoredPrefs.QuickActions[0] == RewriteMode.Agenda);
+            var oldAI = Store.Shared.Prefs.AIEverywhere;
+            Store.Shared.Prefs.AIEverywhere = false;
+            using (var ui = new MainWindow())
+            {
+                ui.TestSetText("Their going to the store. He dont care.");
+                ui.TestSearch("He dont");
+                Record("Editor search filters visible suggestions", ui.TestVisibleCount == 1);
+                ui.TestFixCorrectness();
+                Record("Fix correctness respects search", ui.TestText.Contains("He doesn't") && ui.TestText.Contains("Their going"));
+                ui.TestSearch(""); ui.TestNavigate();
+                ui.TestAIOnly(true);
+                Record("AI-only view excludes deterministic suggestions", ui.TestVisibleCount == 0);
+            }
+            Store.Shared.Prefs.AIEverywhere = oldAI;
             Record("Search fields allowed; password/address fields protected", !Everywhere.IsProtectedField("Search Google")
                 && Everywhere.IsProtectedField("Address and search bar") && Everywhere.IsProtectedField("Password") && Everywhere.IsProtectedField("To: recipients"));
             var found = RuleEngine.Check("Their going to the store. He dont care.", new CheckOptions());

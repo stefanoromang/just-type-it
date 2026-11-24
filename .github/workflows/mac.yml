@@ -22,6 +22,8 @@ jobs:
           .build/release/JustTypeIt --self-test --errors Tests/spanish-errors.txt --corpus Tests/spanish-clean.txt
       - name: Outlook compatibility tests
         run: zsh scripts/test-outlook-compatibility.sh
+      - name: Twenty-two upgrade regression checks
+        run: .build/release/JustTypeIt --self-test --upgrade-22
       - name: Shared rules are up to date for Windows
         run: |
           .build/release/JustTypeIt --self-test --export-rules /tmp/rules.json
