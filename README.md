@@ -66,23 +66,29 @@ These are screenshots of the native Mac interface with **synthetic demo text**, 
 ### Less noise. More words.
 ![Focus writing view](docs/screenshots/focus-writing.png)
 
-### The small story behind the big idea
-![The three-step creator mission shown inside Just Type It](docs/screenshots/our-story.png)
+### The story behind it
+![The three-step creator mission shown inside Just Type It](docs/screenshots/story-behind-it.png)
 
 <a id="why-stefano-built-it-in-three-little-steps"></a>
 
-## Why Stefano built it—in three little steps
+## The story behind it
 
-### 1. Let the ideas out. 💡
-A good thought shouldn't get stuck behind a comma. The mission: **write first, polish second**, and stop letting a slightly wobbly sentence interrupt a perfectly good idea.
+**Why Stefano Roman Gunness built Just Type It, in 3 steps.**
 
-### 2. Keep your voice. And your privacy. 🔐
-A professional email should still sound like **you**, not a committee of office printers. Local writing tools, reviewable changes, and a choice of tones put the author—not the assistant—in charge.
+The mission is simple: give good ideas a clearer way forward.
 
-### 3. Bring the help to the words. ✨
-Emails. Documents. Everyday messages. Less copy-paste gymnastics; more **“yes, that's what I meant.”** That's the direction behind an assistant that works in supported fields where you're already typing.
+### 1. Start with the idea.
+Your next opportunity may begin with a single message. Just Type It is built to help you move beyond hesitation, get the first draft down, and focus on what you want to say.
 
-*This is the product mission based on the creator's stated goals—not an invented personal biography.*
+### 2. Make clarity a daily advantage.
+Bring writing support into your everyday work. Review grammar, refine your tone, and write in English and Spanish—with suggestions in supported apps, closer to the moment you need them.
+
+### 3. Move forward. Stay yourself.
+Professional should never mean impersonal. Choose the changes that serve your message and keep your voice. Free and open source, Just Type It puts you—not the assistant—in charge.
+
+**Start with one message. Make it clearer. Make it yours.**
+
+[Try Just Type It →](#get-it-running)
 
 ## 20 new ways to get unstuck
 
@@ -402,7 +408,7 @@ The project uses operating-system spelling/grammar, handwritten patterns, langua
 | `windows/JustTypeIt.Tests/` | Cross-platform .NET regression tests |
 | `Tests/` | Error/clean-writing corpora, accessibility fixtures, and a local browser writing page |
 | `assets/brand/` | Supplied original logo and production PNG |
-| `docs/screenshots/` | Five synthetic-text native Mac screenshots |
+| `docs/screenshots/` | Native Mac screenshots using synthetic text; the earlier story capture is retained for reference |
 | `scripts/` | Icon preparation, local signing, screenshot capture, and live-test scripts |
 | `.github/workflows/` | Mac build/regressions and Windows engine/runtime/package jobs |
 

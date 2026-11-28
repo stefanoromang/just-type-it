@@ -67,12 +67,13 @@ struct BrandActionStyle: ButtonStyle {
 struct OriginStory: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) { BrandMark(size: 56); VStack(alignment: .leading) { Text("Big ideas. Fewer typos.").font(.title2.bold()); Text("The idea behind Just Type It").foregroundStyle(.secondary) } }
-            Text("Why Stefano Roman Gunness built it").font(.headline)
-            step("01", "Let the ideas out.", "A good thought shouldn't get stuck behind a comma. Write first; give the wording a little help afterward.")
-            step("02", "Keep your voice. And your privacy.", "Sound professional, casual, or wonderfully enthusiastic—without turning every message into somebody else's voice. Local writing tools keep you in control.")
-            step("03", "Bring the help to the words.", "Emails, documents, and everyday messages: the goal is less copy-paste gymnastics and more ‘yes, that's what I meant.’")
-            Text("A product mission based on the creator's stated goals—not a biographical account.").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 12) { BrandMark(size: 56); VStack(alignment: .leading, spacing: 4) { Text("The story behind it").font(.title2.bold()); Text("Why Stefano Roman Gunness built Just Type It, in 3 steps.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) } }
+            Text("The mission is simple: give good ideas a clearer way forward.").font(.callout).foregroundStyle(.secondary)
+            step("01", "Start with the idea.", "Your next opportunity may begin with a single message. Just Type It is built to help you move beyond hesitation, get the first draft down, and focus on what you want to say.")
+            step("02", "Make clarity a daily advantage.", "Bring writing support into your everyday work. Review grammar, refine your tone, and write in English and Spanish—with suggestions in supported apps, closer to the moment you need them.")
+            step("03", "Move forward. Stay yourself.", "Professional should never mean impersonal. Choose the changes that serve your message and keep your voice. Free and open source, Just Type It puts you—not the assistant—in charge.")
+            Rectangle().fill(Brand.glow).frame(height: 2).accessibilityHidden(true)
+            Text("Start with one message. Make it clearer. Make it yours.").font(.headline).fixedSize(horizontal: false, vertical: true)
         }.padding(28).frame(maxWidth: 620, alignment: .leading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Brand.canvas)
