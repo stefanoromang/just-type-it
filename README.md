@@ -33,6 +33,23 @@ The email is almost right. The idea is there. One sentence is doing cartwheels.
 
 > **A sensible promise:** helpful checks, not infallibility. Supported apps must expose editable text and word positions. AI can make mistakes; review important writing.
 
+### At a glance
+
+| | What you get |
+|---|---|
+| **Current release** | [Just Type It 1.9](https://github.com/stefanoromang/just-type-it/releases/tag/v1.9) |
+| **Creator and license** | Stefano Roman Gunness · [MIT](LICENSE) · source available |
+| **Applications** | Native Swift/SwiftUI app for Mac; C#/.NET 10 desktop app for Windows |
+| **Core workflow** | Automatic checks in supported text fields, click-to-review corrections, and selected-text rewriting |
+| **Writing actions** | **33 built-in actions**, with **7 customizable Quick Action buttons** |
+| **Language defaults** | English and Spanish enabled together; **27 selectable language entries**, including two Portuguese variants |
+| **Offline tools** | Grammar rules, system spelling where available, and **10 text-formatting tools** |
+| **Local AI** | Apple Intelligence on Mac; an optional installed Ollama model on Windows |
+| **Design** | Supplied notebook-and-keyboard artwork, navy surfaces, violet/cyan accents, and adaptive Mac light/dark styling |
+| **Accounts and subscriptions** | No Just Type It account or app subscription required; local-AI hardware/model requirements still apply |
+
+**Explore:** [Detailed features](#the-full-writing-toolkit) · [All writing actions](#all-33-writing-actions) · [Languages](#languages-with-the-details-that-matter) · [Mac vs Windows](#mac-and-windows-what-is-shared) · [Setup](#get-it-running) · [Troubleshooting](#when-the-underlines-dont-show-up) · [Privacy](#privacy-without-the-tiny-font-surprise) · [Test evidence](#the-does-it-actually-work-corner)
+
 ## A little tour
 
 These are screenshots of the native Mac interface with **synthetic demo text**, not mockups or screenshots of private documents. The rewrite screen includes actual local-AI output.
@@ -48,6 +65,11 @@ These are screenshots of the native Mac interface with **synthetic demo text**, 
 
 ### Less noise. More words.
 ![Focus writing view](docs/screenshots/focus-writing.png)
+
+### The small story behind the big idea
+![The three-step creator mission shown inside Just Type It](docs/screenshots/our-story.png)
+
+<a id="why-stefano-built-it-in-three-little-steps"></a>
 
 ## Why Stefano built it—in three little steps
 
@@ -104,44 +126,230 @@ The customer-support action is instructed not to invent refunds or company polic
 | Next / previous editor suggestion | **⌘⌥]** / **⌘⌥[** | **Ctrl+Alt+Down** / **Ctrl+Alt+Up** |
 | Focus writing | **⌘⌥F** or Writing tools | Writing tools |
 
+## The full writing toolkit
+
+### 1. A second pair of eyes, right where you write
+
+The live checker reads the **focused, supported editing field** through the operating system's accessibility APIs. It looks for mistakes after a short pause, draws underlines where word positions are available, and offers a badge for reviewing suggestions. A slower local-AI pass can add context-sensitive corrections after the quick checks.
+
+- **Spelling and commonly confused words:** examples include *recieved → received*, *their/there/they're*, *your/you're*, and *affect/effect*.
+- **Grammar:** subject–verb agreement, verb forms, articles, pronoun forms, and other patterns covered by the built-in rules and system checker.
+- **Punctuation and mechanics:** apostrophes, spacing, repeated punctuation, capitalization, and selected comma/hyphen patterns.
+- **Optional style feedback:** clarity, wordiness, passive voice, hedging, engagement, inclusive language, and English spelling consistency. Many style checks are English-specific, not multilingual guarantees.
+- **Reviewable explanations:** see the original wording, proposed fix, and reason. Accept a fix, dismiss it, or add a spelling term to your personal dictionary.
+- **Conservative autocorrect:** a small English typo list can correct obvious mistakes after keyboard idle time. Ambiguous real words are left for review; autocorrect can be disabled.
+- **Pause and exclusions:** pause checking temporarily, disable it in a selected app, or turn cross-app checking off. Secure controls and intentionally excluded applications are not treated as drafts.
+
+Suggestions are organized into **Correctness, Clarity, Engagement, and Delivery**. A suggestion count or writing score describes the checks that ran—it is not a certificate that a message is correct, safe, or ready to send.
+
+### 2. Make the suggestion list work for you
+
+The review panel keeps the fix in view and moves advanced controls into **Review options**:
+
+- Search original wording, proposed corrections, titles, and explanations.
+- Filter by category, choose correctness-only focus, or show AI suggestions only.
+- Sort by priority or follow document order.
+- Navigate previous/next suggestions without hunting through a long document.
+- Apply visible suggestions in a batch, or fix visible correctness issues only. Stale and overlapping edits are guarded rather than blindly applied.
+- Copy an individual correction without editing the document. For a deletion suggestion, the copy text explains what to remove.
+- Clear filters when the list has no matching results. **“No matches” is different from “no suggestions.”**
+
+### 3. Rewrites that ask permission before taking the wheel
+
+Select a passage and open Rewrite. The default seven buttons are **Professional, Enthusiastic, Casual, Shorter, Fix Grammar, Translate to Spanish, and Translate to English**. Use **Customize…** to change any slot; use **More styles…** for the complete collection.
+
+The original passage and change comparison can be expanded when needed. The result is an **editable preview**: adjust it, request another version, copy it, or replace the selected passage. One result is requested first instead of waiting for several alternatives.
+
+**Important boundaries:**
+- Rewrite requests accept at most **6,000 UTF-16 code units**—roughly 6,000 simple characters; emoji and some other characters can count as more than one. Choose a shorter selection for longer documents.
+- The shared source snapshot and target are checked before cross-app replacement. If they cannot be verified, supported fallback paths copy the result and explain how to paste it yourself instead of guessing where it belongs.
+- Translation always protects detected numeric details, mixed letter/number IDs, links, and email addresses. **English + Spanish** validates those details separately in both labelled sections.
+- Optional protection extends to other rewrites. Exact matching can reject a legitimate number-format change or reordered details; it does **not** prove names, meaning, tone, or facts were preserved.
+- New AI actions are prompts to the local model, not independently trained specialist agents. Results vary with model and context.
+
+### All 33 writing actions
+
+| Family | Available actions |
+|---|---|
+| **Polish and clarity** | Improve it · Fix grammar only · Clearer · Simpler · Shorter · Longer |
+| **Tone and voice** | More professional · More casual · More enthusiastic · Friendlier · More confident · More formal · More diplomatic · More persuasive · More empathetic · More direct |
+| **Structure and decisions** | Bullet points · Summarize · Extract action items · Executive summary · Meeting agenda |
+| **Messages for real work** | Write a reply · Email subject · Write a follow-up · Politely decline · Welcome message · Thank-you message · Customer-support reply · Social post |
+| **Understand the edit** | Explain a correction |
+| **Language** | Translate to Spanish · Translate to English · English + Spanish |
+
+You can also enter a **custom instruction**. Translation and creative generation require a working local AI model. Without AI, Mac offers rule-based **Fix Grammar, Shorter, and Confident** transformations; Windows additionally offers limited rule-based **Improve, Professional, Formal, Casual, and Clearer** transformations, with language-dependent restrictions. Offline transformations are narrower than their AI counterparts.
+
+### 4. Ten small text tools, zero model waiting
+
+Use **Writing tools** on selected text—or the whole document when nothing is selected:
+
+| Tool | Useful for | Know before you click |
+|---|---|---|
+| Sentence case | Resetting an all-caps passage to sentence-style capitalization | Intentionally lowercases other letters, including names and acronyms |
+| Title Case | Quick headings and labels | A mechanical conversion, not an editorial title-style guide |
+| UPPERCASE / lowercase | Deliberate case changes | These are formatting tools, not grammar advice |
+| Tidy spaces | Repeated spaces and tabs | Preserves line breaks but changes horizontal spacing |
+| Compact blank lines | Excess empty lines between paragraphs | Normalizes CRLF line endings and keeps a paragraph break |
+| Sort lines A–Z | A quick list cleanup | Case-insensitive ordering; deliberately reorders lines |
+| Remove duplicate lines | Repeated list entries | Exact matches; preserves the first occurrence and distinguishes case |
+| Lines to bullets | A plain-text list | Replaces recognized existing list markers; skips empty lines |
+| Lines to numbered list | Sequential steps | Renumbers recognized line items from 1; skips empty lines |
+
+These edits happen locally and can be undone in the editor. Save important work before large formatting or line-order changes.
+
+### 5. A comfortable place to finish the thought
+
+- **Focus writing view:** removes the review area without replacing the Mac editor instance or its text. Return using the visible exit control or the focus shortcut.
+- **Word target:** a saved editor-wide goal with bounded progress. It is not a separate goal stored in every document.
+- **Adjustable text size:** Mac 12–28 pt options; Windows 10–24 pt options. Text size changes do not rewrite your content.
+- **Suggestion report:** save the visible suggestions as Markdown, including original text, proposed corrections, explanations, and AI labels.
+- **Writing metrics:** word/character counts, estimated reading time, readability, scores, and tone hints. Interpret these as approximate writing signals, especially outside English.
+- **Mac document library:** create, search, duplicate, import, and export documents with saved writing goals and ignored suggestions. Windows keeps a local draft and offers file open/save.
+
+### 6. A final check before the message leaves home
+
+**Ready to send?** provides reminders about:
+
+| Reminder | What it actually checks |
+|---|---|
+| Unresolved correctness suggestions | Current checker results, not every possible error |
+| Attachment mentions | English/Spanish phrases such as “attached” or “te adjunto”; it cannot inspect actual attachments |
+| Unfinished placeholders | Recognized template fields such as `[Nombre]` or `{{company}}` |
+| Ambiguous numeric dates | Patterns that could mean different day/month orders; it does not infer the intended date |
+| Harsh wording | Selected English/Spanish words and phrases; it cannot fully judge relationships or intent |
+| Promised-but-missing links | A small phrase set with no recognized URL in the message |
+| Shouting, long messages, long paragraphs | Heuristic readability/tone hints; paragraphs over 120 words get a reminder |
+
+It does not send messages, inspect recipients, certify attachments, or guarantee that a message is ready.
+
+<a id="languages-with-the-details-that-matter"></a>
+
+## Languages—with the details that matter
+
+**English and Spanish are enabled together by default.** The fast checker selects a language per paragraph from the enabled entries, with English as the fallback when enabled and the text is unclear. Short or mixed-language paragraphs can be misidentified. Mac uses Apple's language recognizer; Windows uses a lightweight offline detector, so detection is not identical across platforms.
+
+| Group | Selectable entries |
+|---|---|
+| **English and Spanish** | English · Spanish |
+| **Italian and Portuguese** | Italian · Portuguese (Brazil) · Portuguese (Portugal) |
+| **Western and Northern Europe** | French · German · Dutch · Swedish · Danish · Norwegian · Finnish |
+| **Central, Eastern, and Southeastern Europe** | Polish · Czech · Romanian · Hungarian · Greek · Russian · Ukrainian · Bulgarian |
+| **Other entries** | Turkish · Indonesian · Vietnamese · Hindi · Arabic · Hebrew · Korean |
+
+The menu contains **27 entries, counting the two Portuguese variants separately**. English varieties include American, British, Canadian, Australian, and Indian English.
+
+- **English has the deepest handwritten grammar/style coverage.**
+- **Spanish adds dedicated rules** for selected accent distinctions, *haber*, *hay/ahí*, gender, *dequeísmo/queísmo*, contractions, punctuation, and common misspellings.
+- **Other languages rely on available system dictionaries, applicable mechanics checks, and local-model capability.** Selecting a language does not install a dictionary or guarantee English-level grammar coverage.
+- Windows spelling needs the relevant installed language support. AI language support depends on the installed model or Apple's supported on-device languages; the language menu is not a promise that every AI action works equally well in all 27 entries.
+
+<a id="mac-and-windows-what-is-shared"></a>
+
+## Mac and Windows—what is shared?
+
+| Capability | Mac | Windows |
+|---|---|---|
+| Native technology | Swift / SwiftUI / AppKit | C# / .NET 10 / Windows Forms / UI Automation |
+| Automatic checking in supported apps | Accessibility-based live checker | UI Automation-based live checker |
+| Quick grammar rules | Mac rules and system spelling/grammar | Shared exported rules and Windows system spelling |
+| Local AI proofreading and writing actions | Apple Intelligence, when available | Optional installed Ollama service and model |
+| Seven customizable actions / 33-action collection | Yes | Yes |
+| Ten text tools, word target, text size, report export, focus view | Yes | Yes |
+| Dictionary / terminology | Personal dictionary; editable style guide and brand voice controls | Personal dictionary; not the same settings interface as Mac |
+| Main editing workflow | Multi-document library | Persisted draft with file open/save |
+| Appearance | Logo-inspired adaptive light/dark palette | Logo-inspired navy main editor/rewrite; native dialogs remain system-controlled |
+| Extra workspaces | Tone, Scores, AI Write, Agents, Integrity | Not full parity with these Mac panels |
+
+### Mac-only extra workspaces
+
+The Mac app also includes draft generation, document chat, outlines, brainstorming, writing continuation, reader-reaction prompts, rubric-based AI feedback, paraphrasing, and other review prompts. These depend on Apple Intelligence and are assistive estimates—not verified expert opinions or grading guarantees.
+
+The **Integrity** workspace offers local comparison with your other documents or a pasted source, an explicitly requested web originality search, citation formatting (APA 7, MLA 9, Chicago), and writing-pattern signals labelled as AI-text detection. URL citation autofill and web comparison make network requests when invoked. **An originality percentage is limited to compared sources; AI-style signals cannot establish authorship.** Do not use them as proof of plagiarism or misconduct.
+
 ## Get it running
 
 ### Mac
 
 Needs **macOS 26 or later**. Apple Intelligence features need an eligible Mac, Apple Intelligence enabled, and its model downloaded. Offline checks and text tools do not require the AI model.
 
-1. Download this repository or clone it.
-2. From the project folder, run:
+1. Install Apple's Command Line Tools if they are not already available: `xcode-select --install`. Download this repository or clone it:
+   ```sh
+   git clone https://github.com/stefanoromang/just-type-it.git
+   cd just-type-it
+   ```
+2. From that project folder, build and install:
    ```sh
    ./build-app.sh
    open "$HOME/Applications/Just Type It.app"
    ```
 3. Allow **Accessibility** in System Settings → Privacy & Security, then leave **Check in All Apps** enabled. Choose languages from the menu-bar icon. Login launch is optional.
 
-The build script uses Apple's Command Line Tools and local signing. It asks an existing app to quit/save before replacing it; it does not force-kill a busy editor.
+The app is installed at `~/Applications/Just Type It.app`. The build script uses Apple's Command Line Tools and a stable local signing identity; this is not an Apple-notarized distribution package. It asks an existing app to quit/save before replacing it and stops if the app cannot exit; it does not force-kill a busy editor.
 
 ### Windows
 
 Needs **64-bit Windows 10 version 2004+ or Windows 11**.
 
-1. Download the latest **Windows x64 portable ZIP** from [Releases](https://github.com/stefanoromang/just-type-it/releases/latest).
-2. Extract the ZIP before opening `JustTypeIt.exe`.
-3. For generative actions, install/run [Ollama](https://ollama.com/) and a compatible local language model. For non-English spelling, install that language in Windows Settings.
+Choose either download from [Releases](https://github.com/stefanoromang/just-type-it/releases/latest):
 
-> **Version 1.9:** GitHub Actions is running again. Mac regressions and Windows engine/native runtime checks passed. The 1.9 release provides a Windows installer and portable ZIP after release packaging completes. Older releases document their own packaging restrictions.
+- **Installer:** `JustTypeIt-Setup-1.9.0.exe` for the version 1.9 setup workflow.
+- **Portable:** `JustTypeIt-1.9.0-win-x64-portable.zip`. Extract it before opening `JustTypeIt.exe`; do not run it from inside the ZIP.
+
+The published Windows app is self-contained; a separate .NET installation is not needed just to run it. Building from source requires the **.NET 10 SDK**. For generative actions, install/run [Ollama](https://ollama.com/) and a compatible local language model. For non-English spelling, install that language in Windows Settings. The app does not download a model automatically.
+
+The app lives in the **system tray**. Closing the editor leaves cross-app checking running; use the tray's Quit command to exit fully. A new launch can reopen the editor when the tray instance is already running.
+
+> **Version 1.9 downloads are published:** both the setup EXE and portable ZIP are attached to the release. Mac regressions and Windows engine/native runtime checks passed for that release. Older release notes retain their historical packaging restrictions; they do not describe 1.9 availability.
+
+### Build or update from source
+
+Keep local changes safe before pulling repository updates. The standard build paths are:
+
+```sh
+# Mac — from the repository root
+./build-app.sh
+
+# Windows — from the repository root, with .NET 10 SDK
+dotnet build windows/JustTypeIt/JustTypeIt.csproj -c Release
+dotnet publish windows/JustTypeIt/JustTypeIt.csproj -c Release -r win-x64 --self-contained true -o windows/dist/JustTypeIt
+```
+
+No auto-update system is promised. Rebuild the Mac app or install/extract the newer Windows release when you want to update. See [Making changes](docs/MAKING-CHANGES.md) for the source layout, rule export, and publishing workflow.
 
 ### What “where you type” can—and cannot—mean
 
 Word and Chrome text/search/rich-text fields have repeatable live tests. Outlook has compatibility regression tests. There is no claim that every field in every app works. Canvas editors such as Google Docs may need screen-reader/accessibility mode. Protected/password fields and browser URL bars remain excluded. Terminals/code editors are excluded by design.
 
+Excel support depends on the text exposed **while a cell is being edited**; the app is not a spreadsheet-wide checker. Browser use is a native accessibility integration, not a bundled Chrome extension. A third-party editor or app update can change what text and positions are exposed.
+
+## When the underlines don't show up
+
+| What you see | What to check |
+|---|---|
+| Nothing happens anywhere | Open Just Type It and enable **Check in All Apps**. Quitting the app stops checking. Check that a temporary or per-app pause is not active. |
+| Mac says permission is needed | Enable the installed Just Type It app under **System Settings → Privacy & Security → Accessibility**. Return to an ordinary editable text field. |
+| Mac shows a protected/unsupported field | Check the menu-bar field status. Password controls, URL bars, and some custom/canvas editors are intentionally unavailable. Do not remove security protections to force a connection. |
+| Rules work, but AI does not | On Mac, check Apple Intelligence eligibility, enablement, and model readiness. On Windows, check that local Ollama is running and has a compatible model installed. |
+| A language produces too many flags | Enable the languages you actually write in. Windows also needs the relevant system dictionary. Short, mixed-language paragraphs can be misidentified. |
+| AI-only view is empty | AI may be unavailable, disabled, still reviewing, or may not have added a suggestion. Clear the source filter to see rule-based advice. |
+| No suggestions match a search | Clear search/category/source filters. Filtered-out results are not a clean bill of health for the document. |
+| A rewrite returns no result | Try a shorter selection. The text may already be correct, the model may be unavailable, or protected details may have changed and caused rejection. |
+| Replacement goes to the clipboard instead | The original draft or target could not be verified. Review the result and paste deliberately into the correct selection. |
+| A shortcut is unavailable | Another application may have registered it. Use the app or menu-bar/tray controls. Some keyboard layouts also interpret Ctrl+Alt as AltGr. |
+
+**Keep the last step human:** neither the green badge nor a high score guarantees that every mistake was found. A pre-send reminder cannot see attachments, and the assistant cannot know your intended facts or recipient relationship.
+
 ## Privacy, without the tiny-font surprise
 
 - Grammar rules, offline tools, and document editing run locally.
 - Mac AI uses Apple Intelligence's on-device model. Windows AI talks to the configured local Ollama service (default: localhost).
+- Other applications and the operating system have their own data handling. “Local-first” describes Just Type It's documented processing, not a promise about Word, browser sites, Apple/Windows services, or an Ollama endpoint someone reconfigures away from localhost.
 - Saved writing and settings stay in `~/Library/Application Support/JustTypeIt` on Mac, or `%LOCALAPPDATA%\JustTypeIt` on Windows.
-- The optional online originality search opens/sends selected phrases to search providers only when you request it. It is not an exhaustive plagiarism database or a legal originality guarantee.
+- In the Mac Integrity workspace, **Check web + documents** submits candidate sentence excerpts from the current text to DuckDuckGo and fetches found pages. Citation autofill fetches the URL you enter. These actions use the network when requested; avoid them for confidential text unless you intend to share those excerpts or URLs. **Offline only** compares supplied/local sources without the web search.
 - No app account, telemetry pipeline, or cloud synchronization was added.
 - AI output can be wrong. Numeric/ID/link protection is a conservative safeguard, not proof of truth or meaning preservation.
+- Suggestion reports contain original wording and proposed corrections. Screenshots/reports you export can expose writing if you share them; the app does not automatically publish them.
 
 ## The “does it actually work?” corner
 
@@ -152,10 +360,48 @@ swift build -c release
 .build/release/JustTypeIt --self-test --release-19
 .build/release/JustTypeIt --self-test --editor-logic
 .build/release/JustTypeIt --self-test --upgrade-22
+.build/release/JustTypeIt --self-test --errors Tests/error-corpus.txt --corpus Tests/clean-corpus.txt
+.build/release/JustTypeIt --self-test --errors Tests/hard-errors.txt --corpus Tests/clean-tricky.txt
+.build/release/JustTypeIt --self-test --errors Tests/spanish-errors.txt --corpus Tests/spanish-clean.txt
+zsh scripts/test-outlook-compatibility.sh
 dotnet test windows/JustTypeIt.Tests/JustTypeIt.Tests.csproj -c Release
 ```
 
 Real-model checks are separate: `--self-test --release-19-ai`. They need a ready local model and check specific samples; they do not prove arbitrary language accuracy.
+
+### Recorded version 1.9 evidence—not a universal accuracy score
+
+| Check | Recorded result | What it does not prove |
+|---|---|---|
+| English error corpora | **64/64 + 46/46** examples caught | Correctness on all English text or identical system results on every OS version |
+| Spanish error corpus | **38/38** examples caught | Complete Spanish grammar coverage across every dialect/context |
+| Correct-writing corpora | No correctness flags in the tested sets | Zero false positives in everyday writing |
+| Windows engine tests | **137 passed** | Real-model language quality or every Windows app's compatibility |
+| Windows runtime | Editor search, batch fix/undo, text tools, size/focus controls, Notepad correction, selection safety, clipboard checks passed | A physical-screen visual review or exhaustive DPI/accessibility matrix |
+| Mac native UI | Light/dark rendering, search, correction control, focus/editor preservation, text-size changes checked | A full accessibility certification |
+| Mac live integration | Word and Chrome correction flows, AI-only sample, and seven TextEdit typing checks passed | Every Google, Office, or third-party field working reliably forever |
+| Real Apple Intelligence samples | Six new writing actions returned checked sample output | Factual truth, complete meaning preservation, or absence of hallucinations |
+| Warmed engine speed | About **1 ms email / 4 ms page / 14 ms 2,800-word text / 19 ms after appending text** in a recorded development run | Cold-start time, AI response time, visible-suggestion latency, or superiority to competitors |
+
+The project uses operating-system spelling/grammar, handwritten patterns, language detection, and local-model prompts. Test results document particular cases; they are not trained-model evaluation across a representative market dataset.
+
+### For contributors and curious readers
+
+| Path | Purpose |
+|---|---|
+| `Sources/JustTypeIt/` | Mac interface, local engine, AI prompts, accessibility edits, and self-tests |
+| `windows/JustTypeIt/` | Windows interface, live UI Automation integration, settings, and runtime tests |
+| `windows/JustTypeIt.Core/` | Shared-rule Windows engine, writing tools, local Ollama transport, and exported `rules.json` |
+| `windows/JustTypeIt.Tests/` | Cross-platform .NET regression tests |
+| `Tests/` | Error/clean-writing corpora, accessibility fixtures, and a local browser writing page |
+| `assets/brand/` | Supplied original logo and production PNG |
+| `docs/screenshots/` | Five synthetic-text native Mac screenshots |
+| `scripts/` | Icon preparation, local signing, screenshot capture, and live-test scripts |
+| `.github/workflows/` | Mac build/regressions and Windows engine/runtime/package jobs |
+
+The Windows `rules.json` is exported from the Swift rule data. If rules change, refresh it using `--self-test --export-rules windows/JustTypeIt.Core/rules.json`; the Mac workflow checks for drift. Rebuild screenshots with `zsh scripts/capture-screenshots.sh`, using demo content only. Do not publish private documents or clipboard contents in screenshots, logs, or reports.
+
+When reporting a problem, include the app version, OS version, target app/field, enabled languages, and a **non-sensitive** example with the expected result. Describe whether the problem is detection, an underline position, the proposed wording, or applying the change. Do not include passwords, confidential messages, or personal customer data.
 
 [Current feature evidence](docs/UPGRADE-1.9.md) · [1.8 review](docs/REVIEW-1.8.md) · [Cross-app test notes](docs/EVERYWHERE-1.6.1.md) · [Making changes](docs/MAKING-CHANGES.md) · [Earlier release history](docs/LEGACY-README.md)
 
