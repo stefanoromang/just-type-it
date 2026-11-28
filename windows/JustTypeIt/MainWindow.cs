@@ -182,20 +182,29 @@ public sealed class MainWindow : Form
         painting = true;
         int selStart = editor.SelectionStart, selLen = editor.SelectionLength;
         editor.SuspendLayout();
-        editor.SelectAll();
-        editor.SelectionBackColor = editor.BackColor;
-        editor.SelectionFont = regularText;
-        foreach (var i in issues.Where(x => x.Length <= 60))
+        try
         {
-            int start = TextUtil.RawOffset(editor.Text, i.Start), end = TextUtil.RawOffset(editor.Text, i.End);
-            editor.Select(start, end - start);
-            editor.SelectionFont = underlineText;
-            var color = i.Group.Color();
-            editor.SelectionBackColor = Color.FromArgb((editor.BackColor.R * 4 + color.R) / 5, (editor.BackColor.G * 4 + color.G) / 5, (editor.BackColor.B * 4 + color.B) / 5);
+            NativeFormatting.Apply(editor, () =>
+            {
+                editor.SelectAll();
+                editor.SelectionBackColor = editor.BackColor;
+                editor.SelectionFont = regularText;
+                foreach (var i in issues.Where(x => x.Length <= 60))
+                {
+                    int start = TextUtil.RawOffset(editor.Text, i.Start), end = TextUtil.RawOffset(editor.Text, i.End);
+                    editor.Select(start, end - start);
+                    editor.SelectionFont = underlineText;
+                    var color = i.Group.Color();
+                    editor.SelectionBackColor = Color.FromArgb((editor.BackColor.R * 4 + color.R) / 5, (editor.BackColor.G * 4 + color.G) / 5, (editor.BackColor.B * 4 + color.B) / 5);
+                }
+            });
         }
-        editor.Select(selStart, selLen);
-        editor.ResumeLayout();
-        painting = false;
+        finally
+        {
+            editor.Select(Math.Min(selStart, editor.TextLength), Math.Min(selLen, Math.Max(0, editor.TextLength - selStart)));
+            editor.ResumeLayout();
+            painting = false;
+        }
     }
 
     void BuildCards()
@@ -304,7 +313,7 @@ public sealed class MainWindow : Form
         size = Math.Clamp(size, 10, 24);
         var oldRegular = regularText; var oldUnderline = underlineText;
         regularText = new Font("Segoe UI", size); underlineText = new Font("Segoe UI", size, FontStyle.Underline);
-        editor.Font = regularText; Underline(); oldRegular.Dispose(); oldUnderline.Dispose();
+        Underline(); oldRegular.Dispose(); oldUnderline.Dispose();
         if (save) { Store.Shared.Prefs.EditorFontSize = size; Store.Shared.Save(); }
     }
 
