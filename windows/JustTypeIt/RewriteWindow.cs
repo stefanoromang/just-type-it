@@ -118,7 +118,7 @@ public sealed class RewriteWindow : Form
         if (IsDisposed || working) return;
         status.Text = model != null
             ? $"Local AI ({model}). Preview a result before replacing. ‘Try again’ gives another version."
-            : "Pick a style. For every style (enthusiastic, persuasive, reply…), install Ollama — free and offline.";
+            : "AI needs a downloaded local Ollama model. Cloud/remote models are blocked; offline styles still work.";
         foreach (Button b in styles.Controls.OfType<Button>())
             if (b.Tag is RewriteMode m) b.Enabled = model != null || m.WorksOffline();
     }
@@ -165,7 +165,7 @@ public sealed class RewriteWindow : Form
         versionPicker.Visible = versions.Count > 1;
         if (versions.Count > 0) { versionPicker.SelectedIndex = 0; result.Text = versions[0]; }
         status.Text = versions.Count == 0
-            ? "No result returned. The text may already be correct, or this action needs a working local Ollama model."
+            ? "No result returned. Text may be unchanged, or no verified local Ollama model is available. Cloud/remote models are blocked."
             : $"{mode.Label()} · {TextUtil.WordCount(original)} → {TextUtil.WordCount(versions[0])} words";
     }
 

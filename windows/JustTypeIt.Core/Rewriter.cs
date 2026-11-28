@@ -230,9 +230,24 @@ public static class Rewriter
     // MARK: Optional local AI (Ollama, free and offline)
 
     public static string OllamaUrl = "http://localhost:11434";
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
-    static string? model;
-    static string? modelUrl;
+    static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(60) };
+
+    static bool LocalEndpoint(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme is "http" or "https" && uri.IsLoopback && uri.UserInfo.Length == 0;
+
+    static bool LocalModel(JsonElement info)
+    {
+        if (info.ValueKind != JsonValueKind.Object) return false;
+        foreach (var key in new[] { "remote_host", "remote_model", "name", "model" })
+        {
+            if (!info.TryGetProperty(key, out var value) || value.ValueKind == JsonValueKind.Null) continue;
+            if (value.ValueKind != JsonValueKind.String) return false;
+            var text = value.GetString()!;
+            if (key.StartsWith("remote_")) { if (!string.IsNullOrWhiteSpace(text)) return false; }
+            else if (text.Contains(":cloud", StringComparison.OrdinalIgnoreCase) || text.Contains("-cloud", StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
 
     /// Reject a translation that changes numeric details, links or email addresses.
     public static bool TranslationPreservesDetails(string source, string result)
@@ -248,20 +263,20 @@ public static class Rewriter
         return en >= 0 && es > en + 8 && TranslationPreservesDetails(source, result[(en + 8)..es]) && TranslationPreservesDetails(source, result[(es + 8)..]);
     }
 
-    /// Finds an installed Ollama model (prefers small instruction models). Null if Ollama isn't running.
+    /// Finds a local-only Ollama candidate; per-request metadata is checked before sending writing.
     public static async Task<string?> AvailableModel()
     {
-        if (modelUrl != OllamaUrl) { model = null; modelUrl = OllamaUrl; }
-        if (model != null) return model;
+        var url = OllamaUrl;
+        if (!LocalEndpoint(url)) return null;
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1.5));
-            var json = await Http.GetStringAsync(OllamaUrl + "/api/tags", cts.Token);
+            var json = await Http.GetStringAsync(url + "/api/tags", cts.Token);
             using var doc = JsonDocument.Parse(json);
-            var names = doc.RootElement.GetProperty("models").EnumerateArray().Select(m => m.GetProperty("name").GetString() ?? "").ToList();
+            var names = doc.RootElement.GetProperty("models").EnumerateArray().Where(LocalModel)
+                .Select(m => m.GetProperty("name").GetString() ?? "").Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
             string[] preferred = { "llama3.2", "qwen2.5", "phi4", "phi3", "gemma3", "gemma2", "mistral", "llama3" };
-            model = preferred.Select(p => names.FirstOrDefault(n => n.StartsWith(p))).FirstOrDefault(n => n != null) ?? names.FirstOrDefault();
-            return model;
+            return preferred.Select(p => names.FirstOrDefault(n => n.StartsWith(p, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(n => n != null) ?? names.FirstOrDefault();
         }
         catch { return null; }
     }
@@ -270,8 +285,18 @@ public static class Rewriter
     {
         var m = await AvailableModel();
         if (m == null) return null;
+        var url = OllamaUrl;
+        if (!LocalEndpoint(url)) return null;
         try
         {
+            // A model tag can be repointed after discovery; never cache its local-only status.
+            using var checkCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            checkCts.CancelAfter(TimeSpan.FromSeconds(1.5));
+            using var check = await Http.PostAsync(url + "/api/show", new StringContent(JsonSerializer.Serialize(new { model = m }), Encoding.UTF8, "application/json"), checkCts.Token);
+            check.EnsureSuccessStatusCode();
+            using var metadata = JsonDocument.Parse(await check.Content.ReadAsStringAsync(checkCts.Token));
+            if (!LocalModel(metadata.RootElement) || !metadata.RootElement.TryGetProperty("model_info", out var modelInfo)
+                || modelInfo.ValueKind != JsonValueKind.Object || !modelInfo.EnumerateObject().Any()) return null;
             var body = new
             {
                 model = m, stream = false, options = new { temperature },
@@ -281,7 +306,7 @@ public static class Rewriter
                     new { role = "user", content = "TEXT:\n<<<\n" + text + "\n>>>" },
                 },
             };
-            using var resp = await Http.PostAsync(OllamaUrl + "/api/chat", new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"), cancellationToken);
+            using var resp = await Http.PostAsync(url + "/api/chat", new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"), cancellationToken);
             resp.EnsureSuccessStatusCode();
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             var s = doc.RootElement.GetProperty("message").GetProperty("content").GetString()?.Trim();

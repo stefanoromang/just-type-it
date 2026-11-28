@@ -100,31 +100,36 @@ public class RewriterTests
         var previous = Rewriter.OllamaUrl;
         Rewriter.OllamaUrl = url.TrimEnd('/');
         string request = "";
+        using var stop = new CancellationTokenSource();
         var serve = Task.Run(async () =>
         {
-            for (int n = 0; n < 2; n++)
+            try
             {
-                var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
-                var payload = "";
-                if (context.Request.Url!.AbsolutePath == "/api/tags") payload = "{\"models\":[{\"name\":\"qwen2.5:test\"}]}";
-                else
+                while (!stop.IsCancellationRequested)
                 {
-                    using var reader = new StreamReader(context.Request.InputStream);
-                    request = await reader.ReadToEndAsync();
-                    payload = System.Text.Json.JsonSerializer.Serialize(new { message = new { content = translated } });
+                    var context = await server.GetContextAsync().WaitAsync(stop.Token);
+                    var payload = "";
+                    if (context.Request.Url!.AbsolutePath == "/api/tags") payload = "{\"models\":[{\"name\":\"qwen2.5:test\"}]}";
+                    else if (context.Request.Url.AbsolutePath == "/api/show") payload = "{\"model_info\":{\"general.architecture\":\"qwen2\"}}";
+                    else
+                    {
+                        using var reader = new StreamReader(context.Request.InputStream);
+                        request = await reader.ReadToEndAsync();
+                        payload = System.Text.Json.JsonSerializer.Serialize(new { message = new { content = translated } });
+                    }
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
+                    context.Response.ContentType = "application/json";
+                    await context.Response.OutputStream.WriteAsync(bytes);
+                    context.Response.Close();
                 }
-                var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
-                context.Response.ContentType = "application/json";
-                await context.Response.OutputStream.WriteAsync(bytes);
-                context.Response.Close();
             }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         });
         try
         {
             var versions = mode == RewriteMode.GrammarOnly
                 ? (await Rewriter.Proofread(source, new CheckOptions())).Select(i => i.Replacements[0]).ToList()
                 : await Rewriter.Versions(source, mode, count: 1, options: new CheckOptions { PreserveDetails = language == "Reject" });
-            await serve;
             if (language == "Reject") Assert.Empty(versions);
             else Assert.Equal(mode == RewriteMode.Subject ? translated.Split('\n')[0] : translated, Assert.Single(versions));
             using var parsed = System.Text.Json.JsonDocument.Parse(request);
@@ -142,7 +147,121 @@ public class RewriterTests
             else if (mode == RewriteMode.Bilingual) { Assert.Contains("English:", instruction); Assert.Contains("Español:", instruction); Assert.DoesNotContain("Keep the original language", instruction); }
             else { Assert.Contains(mode.Instruction(), instruction); Assert.Contains("original language", instruction); }
         }
-        finally { Rewriter.OllamaUrl = previous; server.Stop(); }
+        finally { Rewriter.OllamaUrl = previous; stop.Cancel(); await serve; server.Stop(); }
+    }
+
+    [Theory]
+    [InlineData("[{\"name\":\"gemma4:cloud\"}]", "{}", null)]
+    [InlineData("[{\"name\":\"llama3.2:CLOUD\"}]", "{}", null)]
+    [InlineData("[{\"name\":\"gemma3:4b-cloud\"}]", "{}", null)]
+    [InlineData("[{\"name\":\"local-alias\",\"remote_host\":\"https://ollama.com\"}]", "{}", null)]
+    [InlineData("[{\"name\":\"local-alias\",\"remote_model\":\"gemma4\"}]", "{}", null)]
+    [InlineData("[{\"name\":\"local-alias\",\"remote_host\":false}]", "{}", null)]
+    [InlineData("[{\"name\":\"local-alias\",\"model\":\"gemma4:cloud\"}]", "{}", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "{\"remote_host\":\"https://ollama.com\",\"model_info\":{\"general.architecture\":\"qwen2\"}}", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "{\"remote_model\":\"gemma4\",\"model_info\":{\"general.architecture\":\"qwen2\"}}", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "{\"name\":\"gemma4:cloud\",\"model_info\":{\"general.architecture\":\"qwen2\"}}", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "{}", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "[]", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "{\"model_info\":{}}", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "{\"model_info\":[]}", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "invalid json", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "unavailable", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "redirect", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "tags-redirect", null)]
+    [InlineData("[{\"name\":\"qwen2.5:test\"}]", "chat-redirect", null)]
+    [InlineData("[]", "{}", null)]
+    [InlineData("[{\"name\":\" \"}]", "{}", null)]
+    [InlineData("[{\"name\":\"llama3.2:cloud\"},{\"name\":\"local-alias\"}]", "{\"model_info\":{\"general.architecture\":\"llama\"}}", "local-alias")]
+    [InlineData("[{\"name\":\"llama3.2:latest\",\"remote_host\":\"https://ollama.com\"},{\"name\":\"qwen2.5:test\"}]", "{\"model_info\":{\"general.architecture\":\"qwen2\"}}", "qwen2.5:test")]
+    [InlineData("[{\"name\":\"qwen2.5:test\",\"remote_host\":null,\"remote_model\":\"\"}]", "{\"remote_host\":\"\",\"model_info\":{\"general.architecture\":\"qwen2\"}}", "qwen2.5:test")]
+    public async Task OnlyVerifiedLocalModelsReceiveWriting(string models, string metadata, string? expectedModel)
+    {
+        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        using var server = new System.Net.HttpListener();
+        var url = $"http://127.0.0.1:{port}";
+        server.Prefixes.Add(url + "/"); server.Start();
+        using var stop = new CancellationTokenSource();
+        var previous = Rewriter.OllamaUrl;
+        Rewriter.OllamaUrl = url;
+        var requests = new List<(string path, string body)>();
+        int shows = 0;
+        var serve = Task.Run(async () =>
+        {
+            try
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    var context = await server.GetContextAsync().WaitAsync(stop.Token);
+                    var path = context.Request.Url!.AbsolutePath;
+                    using var reader = new StreamReader(context.Request.InputStream);
+                    requests.Add((path, await reader.ReadToEndAsync()));
+                    if ((path == "/api/show" && metadata == "redirect") || (path == "/api/tags" && metadata == "tags-redirect")
+                        || (path == "/api/chat" && metadata == "chat-redirect"))
+                    {
+                        context.Response.StatusCode = 307;
+                        context.Response.RedirectLocation = url + "/forwarded";
+                    }
+                    else if (path == "/api/show" && metadata == "unavailable") context.Response.StatusCode = 503;
+                    else
+                    {
+                        var payload = path switch {
+                            "/api/tags" => "{\"models\":" + models + "}",
+                            "/api/show" => ++shows == 1 ? (metadata == "chat-redirect" ? "{\"model_info\":{\"general.architecture\":\"qwen2\"}}" : metadata)
+                                : "{\"remote_host\":\"https://ollama.com\",\"model_info\":{\"general.architecture\":\"llama\"}}",
+                            _ => "{\"message\":{\"content\":\"Por favor revisa el mensaje.\"}}",
+                        };
+                        context.Response.ContentType = "application/json";
+                        await context.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(payload));
+                    }
+                    context.Response.Close();
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        });
+        try
+        {
+            var result = await Rewriter.Versions("Please review this confidential message.", RewriteMode.Spanish, count: 1);
+            if (expectedModel == null) Assert.Empty(result);
+            else Assert.Equal("Por favor revisa el mensaje.", Assert.Single(result));
+            // The same tag is remote on the next request: neither rewrites nor proofreading may use stale trust.
+            Assert.Empty(await Rewriter.Versions("Please review this confidential message.", RewriteMode.Spanish, count: 1));
+            Assert.Empty(await Rewriter.Proofread("Please review this confidential message.", new CheckOptions()));
+            Assert.NotEmpty(await Rewriter.Versions(Messy, RewriteMode.GrammarOnly, count: 1));
+        }
+        finally { Rewriter.OllamaUrl = previous; stop.Cancel(); await serve; server.Stop(); }
+        Assert.DoesNotContain(requests, r => r.path == "/forwarded");
+        Assert.All(requests.Where(r => r.path != "/api/chat"), r => Assert.DoesNotContain("confidential", r.body));
+        var chats = requests.Where(r => r.path == "/api/chat").ToList();
+        if (expectedModel == null && metadata != "chat-redirect") Assert.Empty(chats);
+        else
+        {
+            using var sent = System.Text.Json.JsonDocument.Parse(Assert.Single(chats).body);
+            Assert.Equal(expectedModel ?? "qwen2.5:test", sent.RootElement.GetProperty("model").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("https://ollama.com")]
+    [InlineData("http://192.0.2.1:11434")]
+    [InlineData("http://localhost.example.com:11434")]
+    [InlineData("http://user:password@localhost:11434")]
+    [InlineData("file:///localhost")]
+    [InlineData("not a URL")]
+    public async Task RemoteOrInvalidEndpointsNeverReceiveWriting(string url)
+    {
+        var previous = Rewriter.OllamaUrl;
+        Rewriter.OllamaUrl = url;
+        try
+        {
+            Assert.Null(await Rewriter.AvailableModel());
+            Assert.Empty(await Rewriter.Versions("Please review this confidential message.", RewriteMode.Spanish, count: 1));
+            Assert.Empty(await Rewriter.Proofread("Please review this confidential message.", new CheckOptions()));
+        }
+        finally { Rewriter.OllamaUrl = previous; }
     }
 
     string Run(RewriteMode m)
@@ -217,13 +336,18 @@ public class RewriterTests
     [Fact]
     public async Task WithoutAIEveryOfflineModeStillReturnsAVersion()
     {
+        var previous = Rewriter.OllamaUrl;
         Rewriter.OllamaUrl = "http://127.0.0.1:9"; // nothing listens here
-        foreach (var m in Enum.GetValues<RewriteMode>().Where(m => m.WorksOffline()))
+        try
         {
-            var v = await Rewriter.Versions(Messy, m);
-            log.WriteLine($"{m.Label()}: {v.FirstOrDefault()}");
-            Assert.NotEmpty(v);
+            foreach (var m in Enum.GetValues<RewriteMode>().Where(m => m.WorksOffline()))
+            {
+                var v = await Rewriter.Versions(Messy, m);
+                log.WriteLine($"{m.Label()}: {v.FirstOrDefault()}");
+                Assert.NotEmpty(v);
+            }
+            Assert.Empty(await Rewriter.Versions(Messy, RewriteMode.Enthusiastic)); // needs AI
         }
-        Assert.Empty(await Rewriter.Versions(Messy, RewriteMode.Enthusiastic)); // needs AI
+        finally { Rewriter.OllamaUrl = previous; }
     }
 }

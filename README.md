@@ -29,7 +29,7 @@ The email is almost right. The idea is there. One sentence is doing cartwheels.
 - **Keep the big things yours.** Reviewable suggestions, editable previews, and tested correction undo.
 - **Bring the right energy.** Seven customizable Quick Actions, with more writing styles a click away.
 - **Work in two languages.** English and Spanish are on by default. Choose from 27 writing-language entries; support depth depends on system dictionaries and the available local model.
-- **Keep it local.** Apple Intelligence on Mac; optional local Ollama on Windows. No cloud AI account added by this app.
+- **Keep it local.** Apple Intelligence on Mac; optional Ollama on Windows. [Disable Ollama cloud features for local-only use](#windows)—localhost alone is not a privacy guarantee. No cloud AI account added by this app.
 
 > **A sensible promise:** helpful checks, not infallibility. Supported apps must expose editable text and word positions. AI can make mistakes; review important writing.
 
@@ -138,7 +138,7 @@ The live checker reads the **focused, supported editing field** through the oper
 - **Optional style feedback:** clarity, wordiness, passive voice, hedging, engagement, inclusive language, and English spelling consistency. Many style checks are English-specific, not multilingual guarantees.
 - **Reviewable explanations:** see the original wording, proposed fix, and reason. Accept a fix, dismiss it, or add a spelling term to your personal dictionary.
 - **Conservative autocorrect:** a small English typo list can correct obvious mistakes after keyboard idle time. Ambiguous real words are left for review; autocorrect can be disabled.
-- **Pause and exclusions:** pause checking temporarily, disable it in a selected app, or turn cross-app checking off. Secure controls and intentionally excluded applications are not treated as drafts.
+- **Pause and exclusions:** both platforms let you pause checking globally or turn cross-app checking off. **Mac also offers Pause in [app]** for a selected app. Windows has no user-facing per-app exclusion control; pause globally before writing sensitive text. Secure controls and built-in excluded applications are not treated as drafts.
 
 Suggestions are organized into **Correctness, Clarity, Engagement, and Delivery**. A suggestion count or writing score describes the checks that ran—it is not a certificate that a message is correct, safe, or ready to send.
 
@@ -158,7 +158,7 @@ The review panel keeps the fix in view and moves advanced controls into **Review
 
 Select a passage and open Rewrite. The default seven buttons are **Professional, Enthusiastic, Casual, Shorter, Fix Grammar, Translate to Spanish, and Translate to English**. Use **Customize…** to change any slot; use **More styles…** for the complete collection.
 
-The original passage and change comparison can be expanded when needed. The result is an **editable preview**: adjust it, request another version, copy it, or replace the selected passage. One result is requested first instead of waiting for several alternatives.
+On **Mac**, expand the original passage and **See changes** comparison when needed. **Windows** shows an abbreviated original preview (up to 240 characters), not an expandable original or change comparison; compare longer passages in the source app before replacing. Both platforms offer an **editable result**: adjust it, request another version, copy it, or replace the selected passage. One result is requested first instead of waiting for several alternatives.
 
 **Important boundaries:**
 - Rewrite requests accept at most **6,000 UTF-16 code units**—roughly 6,000 simple characters; emoji and some other characters can count as more than one. Choose a shorter selection for longer documents.
@@ -252,6 +252,7 @@ The menu contains **27 entries, counting the two Portuguese variants separately*
 |---|---|---|
 | Native technology | Swift / SwiftUI / AppKit | C# / .NET 10 / Windows Forms / UI Automation |
 | Automatic checking in supported apps | Accessibility-based live checker | UI Automation-based live checker |
+| Pause checking | Global pause and per-app pause | Global pause; no user-facing per-app exclusion control |
 | Quick grammar rules | Mac rules and system spelling/grammar | Shared exported rules and Windows system spelling |
 | Local AI proofreading and writing actions | Apple Intelligence, when available | Optional installed Ollama service and model |
 | Seven customizable actions / 33-action collection | Yes | Yes |
@@ -298,6 +299,10 @@ Choose either download from [Releases](https://github.com/stefanoromang/just-typ
 
 The published Windows app is self-contained; a separate .NET installation is not needed just to run it. Building from source requires the **.NET 10 SDK**. For generative actions, install/run [Ollama](https://ollama.com/) and a compatible local language model. For non-English spelling, install that language in Windows Settings. The app does not download a model automatically.
 
+**Keep Ollama local-only:** a `localhost` address alone does **not** guarantee on-device inference—Ollama can route cloud models through its local API. Set the Windows **user environment variable** `OLLAMA_NO_CLOUD` to `1`, fully quit/restart Ollama, and install a downloaded local model (for example, `ollama pull llama3.2`). See [Ollama's local-only instructions](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features). This also disables Ollama cloud features for other applications using that service; Just Type It does not change your Ollama configuration automatically.
+
+**Source fix after 1.9:** the current source rejects non-loopback endpoints, HTTP redirects, cloud-labelled models, and remote-model metadata. It rechecks `/api/show` before each prompt and sends no writing when local model metadata cannot be verified. **Published 1.9 downloads do not contain this fix.** If you use those downloads, disable Ollama cloud features as above or turn off AI until you build an updated version. This is not a guarantee against a modified/misreporting local service or a model changed between verification and generation; disabling cloud in Ollama provides the service-side safeguard.
+
 The app lives in the **system tray**. Closing the editor leaves cross-app checking running; use the tray's Quit command to exit fully. A new launch can reopen the editor when the tray instance is already running.
 
 > **Version 1.9 downloads are published:** both the setup EXE and portable ZIP are attached to the release. Mac regressions and Windows engine/native runtime checks passed for that release. Older release notes retain their historical packaging restrictions; they do not describe 1.9 availability.
@@ -327,10 +332,10 @@ Excel support depends on the text exposed **while a cell is being edited**; the 
 
 | What you see | What to check |
 |---|---|
-| Nothing happens anywhere | Open Just Type It and enable **Check in All Apps**. Quitting the app stops checking. Check that a temporary or per-app pause is not active. |
+| Nothing happens anywhere | Open Just Type It and enable **Check in All Apps**. Quitting the app stops checking. Check the global pause on either platform and per-app pause on Mac only. Windows has no user-facing per-app exclusion control. |
 | Mac says permission is needed | Enable the installed Just Type It app under **System Settings → Privacy & Security → Accessibility**. Return to an ordinary editable text field. |
 | Mac shows a protected/unsupported field | Check the menu-bar field status. Password controls, URL bars, and some custom/canvas editors are intentionally unavailable. Do not remove security protections to force a connection. |
-| Rules work, but AI does not | On Mac, check Apple Intelligence eligibility, enablement, and model readiness. On Windows, check that local Ollama is running and has a compatible model installed. |
+| Rules work, but AI does not | On Mac, check Apple Intelligence eligibility, enablement, and model readiness. On Windows, check that local Ollama is running with a downloaded compatible model. Current source blocks cloud/remote models and unverifiable local metadata; rules still work without AI. |
 | A language produces too many flags | Enable the languages you actually write in. Windows also needs the relevant system dictionary. Short, mixed-language paragraphs can be misidentified. |
 | AI-only view is empty | AI may be unavailable, disabled, still reviewing, or may not have added a suggestion. Clear the source filter to see rule-based advice. |
 | No suggestions match a search | Clear search/category/source filters. Filtered-out results are not a clean bill of health for the document. |
@@ -343,8 +348,8 @@ Excel support depends on the text exposed **while a cell is being edited**; the 
 ## Privacy, without the tiny-font surprise
 
 - Grammar rules, offline tools, and document editing run locally.
-- Mac AI uses Apple Intelligence's on-device model. Windows AI talks to the configured local Ollama service (default: localhost).
-- Other applications and the operating system have their own data handling. “Local-first” describes Just Type It's documented processing, not a promise about Word, browser sites, Apple/Windows services, or an Ollama endpoint someone reconfigures away from localhost.
+- Mac AI uses Apple Intelligence's on-device model. Windows AI uses Ollama (default: localhost), but **Ollama can send prompts to cloud models even at localhost**. Disable its cloud features with `OLLAMA_NO_CLOUD=1` and restart Ollama for local-only use. Current source adds model/endpoint checks; published 1.9 downloads predate those checks (see Windows setup above).
+- Other applications and the operating system have their own data handling. “Local-first” is not a promise about Word, browser sites, Apple/Windows services, or a modified/misreporting Ollama service. The client cannot independently prove what that service does with a prompt.
 - Saved writing and settings stay in `~/Library/Application Support/JustTypeIt` on Mac, or `%LOCALAPPDATA%\JustTypeIt` on Windows.
 - In the Mac Integrity workspace, **Check web + documents** submits candidate sentence excerpts from the current text to DuckDuckGo and fetches found pages. Citation autofill fetches the URL you enter. These actions use the network when requested; avoid them for confidential text unless you intend to share those excerpts or URLs. **Offline only** compares supplied/local sources without the web search.
 - No app account, telemetry pipeline, or cloud synchronization was added.
@@ -368,6 +373,8 @@ dotnet test windows/JustTypeIt.Tests/JustTypeIt.Tests.csproj -c Release
 ```
 
 Real-model checks are separate: `--self-test --release-19-ai`. They need a ready local model and check specific samples; they do not prove arbitrary language accuracy.
+
+**Post-1.9 privacy regression checks:** the current source passes **167 engine tests**, including 30 added cases for cloud/remote model rejection, mixed local/cloud lists, per-request metadata changes, unavailable/malformed metadata, HTTP redirects, and non-local endpoints. Fake-server checks verify that blocked models receive no writing and offline grammar tools still work. These are transport/security checks, not real-model language evaluation; the version 1.9 evidence below remains historical.
 
 ### Recorded version 1.9 evidence—not a universal accuracy score
 
