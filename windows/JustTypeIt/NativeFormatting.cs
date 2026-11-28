@@ -21,7 +21,7 @@ static class NativeFormatting
         {
             if (SendMessage(editor.Handle, 0x043C, IntPtr.Zero, out ole) == IntPtr.Zero || ole == IntPtr.Zero) return false; // EM_GETOLEINTERFACE
             var id = new Guid("8CC497C0-A1DF-11CE-8098-00AA0047BE5D");
-            if (Marshal.QueryInterface(ole, ref id, out document) < 0 || document == IntPtr.Zero) return false;
+            if (Marshal.QueryInterface(ole, in id, out document) < 0 || document == IntPtr.Zero) return false;
             // ITextDocument inherits 7 IUnknown/IDispatch slots; Undo follows 15 document methods.
             var method = Marshal.ReadIntPtr(Marshal.ReadIntPtr(document), 22 * IntPtr.Size);
             undo = Marshal.GetDelegateForFunctionPointer<UndoControl>(method);

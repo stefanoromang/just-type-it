@@ -128,7 +128,7 @@ Needs **64-bit Windows 10 version 2004+ or Windows 11**.
 2. Extract the ZIP before opening `JustTypeIt.exe`.
 3. For generative actions, install/run [Ollama](https://ollama.com/) and a compatible local language model. For non-English spelling, install that language in Windows Settings.
 
-> **Packaging honesty:** GitHub Actions was disabled for this account during recent releases. If that restriction remains, Windows downloads are portable ZIPs built locally—not a newly tested setup installer. The release notes state the actual result. An older setup EXE is not the latest version.
+> **Version 1.9:** GitHub Actions is running again. Mac regressions and Windows engine/native runtime checks passed. The 1.9 release provides a Windows installer and portable ZIP after release packaging completes. Older releases document their own packaging restrictions.
 
 ### What “where you type” can—and cannot—mean
 

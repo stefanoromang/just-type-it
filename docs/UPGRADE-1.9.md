@@ -36,6 +36,7 @@ Brand: user-supplied notebook + glowing keyboard artwork, not a generated substi
 - Live Word, Chrome textarea/rich-text, and an AI-only Chrome correction passed end to end. TextEdit typing initially failed; the harness was tightened to check the actual focused text area (not merely the active app), then the seven checks passed. No broad claim of all-app compatibility follows.
 - Warmed grammar benchmark: about **1 ms email, 4 ms page, 14 ms 2,800-word document, 19 ms after appending text** in a measured run. These are engine timings, not guaranteed visible-suggestion latency.
 - Production PNG alpha/size and ICO size entries validated. Mac icons derive from the same supplied image; no substitute logo generated.
+- GitHub Actions is working again for this release. Mac build/regressions passed. Windows engine tests, native editor runtime checks, Notepad accessibility/correction, clipboard restoration and packaging passed after fixing a real undo issue: review highlighting is now applied with RichEdit undo recording suspended, preserving the user's text-edit undo history. No failed CI run is counted as a pass.
 
 ## Style and assets
 
@@ -49,5 +50,5 @@ Screenshots in `docs/screenshots` are real native-rendered screens with isolated
 - Ten offline transforms intentionally modify the selected text (or whole document if no selection), including proper-noun case. Line tools can reorder/remove lines; use undo if not intended.
 - Word target is an editor-wide saved preference, not a separate goal for each document. Reports contain the visible suggestions and are only written where you choose.
 - Bilingual output must use the two labels and preserve protected tokens separately in both sections; conservative matching can reject legitimate formatting changes.
-- Windows native runtime/visual checks depend on a working Windows runner. Prior GitHub Actions dispatches were account-disabled; publication must state the current status and must not imply fresh Windows runtime verification if that remains blocked.
+- Windows native runtime tests passed on the GitHub Windows runner; no physical Windows display or exhaustive DPI/theme visual matrix was reviewed. Real local-AI generation was checked on Mac; Windows model transport was checked with a fake local server.
 - No market-wide superiority or perfect grammar/AI claim is made. Google Docs and other custom canvas editors still require exposed accessibility text, and some fields are unsupported.
