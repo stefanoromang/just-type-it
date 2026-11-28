@@ -7,6 +7,7 @@ import SwiftUI
 /// NSTextView wrapper with colored underlines and a click-to-fix popover.
 struct TextEditorView: NSViewRepresentable {
     @ObservedObject var model: EditorModel
+    @ObservedObject private var preferences = Store.shared
 
     func makeCoordinator() -> Coordinator { Coordinator(model) }
 
@@ -16,7 +17,8 @@ struct TextEditorView: NSViewRepresentable {
         tv.delegate = context.coordinator
         tv.isRichText = false
         tv.allowsUndo = true
-        tv.font = NSFont.systemFont(ofSize: 16)
+        let font = NSFont.systemFont(ofSize: preferences.prefs.editorFontSize)
+        tv.font = font
         tv.textContainerInset = NSSize(width: 36, height: 28)
         tv.isContinuousSpellCheckingEnabled = false
         tv.isGrammarCheckingEnabled = false
@@ -29,10 +31,12 @@ struct TextEditorView: NSViewRepresentable {
         let para = NSMutableParagraphStyle()
         para.lineSpacing = 5
         tv.defaultParagraphStyle = para
-        tv.typingAttributes = [.font: NSFont.systemFont(ofSize: 16), .paragraphStyle: para, .foregroundColor: NSColor.textColor]
+        tv.typingAttributes = [.font: font, .paragraphStyle: para, .foregroundColor: NSColor.textColor]
         tv.string = model.text
-        scroll.drawsBackground = false
-        tv.drawsBackground = false
+        scroll.drawsBackground = true
+        scroll.backgroundColor = Brand.paperColor
+        tv.drawsBackground = true
+        tv.backgroundColor = Brand.paperColor
         model.textView = tv
         context.coordinator.textView = tv
         let double = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleClicked(_:)))
@@ -48,6 +52,10 @@ struct TextEditorView: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         context.coordinator.model = model
+        if let tv = nsView.documentView as? NSTextView, tv.font?.pointSize != CGFloat(preferences.prefs.editorFontSize) {
+            tv.font = NSFont.systemFont(ofSize: preferences.prefs.editorFontSize)
+            tv.typingAttributes[.font] = tv.font
+        }
         model.applyHighlights()
     }
 

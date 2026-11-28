@@ -39,8 +39,10 @@ struct IssueCard: View {
             }
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.selectedIssueID == issue.id ? issue.group.color.opacity(0.65) : Color.primary.opacity(0.09), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.card))
+        .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(issue.group.color.opacity(0.75)).frame(width: 3).padding(.vertical, 18) }
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(model.selectedIssueID == issue.id ? Brand.violet.opacity(0.65) : Brand.edge.opacity(0.5), lineWidth: 1))
+        .shadow(color: .black.opacity(0.07), radius: 7, y: 3)
     }
 
     private var fixRow: some View {

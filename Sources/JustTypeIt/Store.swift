@@ -40,8 +40,8 @@ final class Store: ObservableObject {
     private var saveTask: Task<Void, Never>?
     private var canSaveDocuments = true
 
-    init() {
-        dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("JustTypeIt")
+    init(directory: URL? = nil) {
+        dir = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("JustTypeIt")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let d = try? Data(contentsOf: dir.appendingPathComponent("prefs.json")), let p = try? JSONDecoder().decode(Prefs.self, from: d) { prefs = p }
         let docsURL = dir.appendingPathComponent("documents.json")

@@ -114,6 +114,8 @@ enum SelfTest {
     }
 
     static func run() -> Int32 {
+        if CommandLine.arguments.contains("--release-19") { return Release19Tests.run() }
+        if CommandLine.arguments.contains("--release-19-ai") { return Release19Tests.ai() }
         if CommandLine.arguments.contains("--editor-logic") { return UpgradeTests.editor() }
         if CommandLine.arguments.contains("--upgrade-ui") { return UpgradeTests.ui() }
         if CommandLine.arguments.contains("--upgrade-ai") { return UpgradeTests.ai() }

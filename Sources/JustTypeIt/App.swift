@@ -29,6 +29,8 @@ struct JustTypeItApp: App {
                     .keyboardShortcut("e", modifiers: [.command, .shift])
             }
             CommandMenu("Check") {
+                Button("Toggle Focus Writing") { NotificationCenter.default.post(name: .toggleFocusWriting, object: nil) }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
                 Button("Run AI Check Now") { Task { await model.runAI() } }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Button("Accept All Suggestions") { model.acceptAll() }
@@ -52,6 +54,7 @@ extension Notification.Name {
     static let newDocument = Notification.Name("jti.newDocument")
     static let openDocument = Notification.Name("jti.openDocument")
     static let exportDocument = Notification.Name("jti.exportDocument")
+    static let toggleFocusWriting = Notification.Name("jti.toggleFocusWriting")
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

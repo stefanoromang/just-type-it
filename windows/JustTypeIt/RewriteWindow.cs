@@ -53,22 +53,27 @@ public sealed class RewriteWindow : Form
         sourceSelection = selection;
         Text = "Just Type It – Rewrite";
         Icon = Program.AppIcon;
-        Size = new Size(640, 600);
-        MinimumSize = new Size(520, 460);
+        Size = new Size(680, 740);
+        MinimumSize = new Size(620, 680);
         StartPosition = FormStartPosition.Manual;
         var screen = Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(Math.Max(screen.Left, Math.Min(Cursor.Position.X - 320, screen.Right - Width)), Math.Max(screen.Top, Math.Min(Cursor.Position.Y - 60, screen.Bottom - Height)));
         TopMost = true;
-        BackColor = Color.White;
+        BackColor = Brand.Canvas;
+        ForeColor = Brand.Text;
+        result.BackColor = Brand.Panel; result.ForeColor = Brand.Text;
+        status.ForeColor = Brand.Muted;
+        custom.BackColor = Brand.Panel; custom.ForeColor = Brand.Text;
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
         FormClosed += (_, _) => { generation?.Cancel(); generation?.Dispose(); };
         AutoScaleMode = AutoScaleMode.Dpi;
 
         var root = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
-        var originalBox = new Label { Text = "ORIGINAL\n" + (text.Length > 240 ? text[..240] + "…" : text), Dock = DockStyle.Top, AutoSize = false, Height = 70, ForeColor = Color.DimGray, BackColor = Color.FromArgb(246, 247, 249), Padding = new Padding(10) };
+        var originalBox = new Label { Text = "ORIGINAL\n" + (text.Length > 240 ? text[..240] + "…" : text), Dock = DockStyle.Top, AutoSize = false, Height = 70, ForeColor = Brand.Muted, BackColor = Brand.Panel, Padding = new Padding(10) };
         var customRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
         var customGo = new Button { Text = "Rewrite", AutoSize = true };
+        Brand.Button(customGo, true);
         customGo.Click += (_, _) => { if (custom.Text.Trim().Length > 0) Go(RewriteMode.Improve, custom.Text.Trim()); };
         custom.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && custom.Text.Trim().Length > 0) { e.SuppressKeyPress = true; Go(RewriteMode.Improve, custom.Text.Trim()); } };
         customRow.Controls.Add(custom);
@@ -76,10 +81,13 @@ public sealed class RewriteWindow : Form
 
         var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
         var replace = new Button { Text = "Replace", Width = 100, Height = 30, BackColor = Color.FromArgb(14, 120, 158), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        Brand.Button(replace, true);
         replace.Click += async (_, _) => await Replace();
         var copy = new Button { Text = "Copy", Width = 80, Height = 30 };
+        Brand.Button(copy);
         copy.Click += (_, _) => { if (result.Text.Length > 0) Clipboard.SetText(result.Text); copy.Text = "Copied"; };
         var again = new Button { Text = "Try again", Width = 90, Height = 30 };
+        Brand.Button(again);
         again.Click += (_, _) => { if (lastMode != null) Go(lastMode.Value, lastCustom, varied: true); };
         versionPicker.SelectedIndexChanged += (_, _) => { if (versionPicker.SelectedIndex >= 0 && versionPicker.SelectedIndex < versions.Count) result.Text = versions[versionPicker.SelectedIndex]; };
         bottom.Controls.AddRange(new Control[] { replace, copy, again, versionPicker });
@@ -93,6 +101,7 @@ public sealed class RewriteWindow : Form
         root.Controls.Add(protect);
         root.Controls.Add(styles);
         var configure = new Button { Text = "Customize seven Quick Actions…", Dock = DockStyle.Top, Height = 30 };
+        Brand.Button(configure);
         configure.Click += (_, _) => Customize();
         root.Controls.Add(configure);
         root.Controls.Add(originalBox);
@@ -122,11 +131,12 @@ public sealed class RewriteWindow : Form
         foreach (var m in modes)
         {
             var b = new Button { Text = m.Label(), Tag = m, Width = 170, Height = 32, FlatStyle = FlatStyle.System, AccessibleName = m.Label() };
+            Brand.Button(b);
             var mode = m;
             b.Click += (_, _) => Go(mode);
             styles.Controls.Add(b);
         }
-        var more = new LinkLabel { Text = showAll ? "Fewer styles" : "More styles…", AutoSize = true, Padding = new Padding(4, 8, 0, 0) };
+        var more = new LinkLabel { Text = showAll ? "Fewer styles" : "More styles…", AutoSize = true, Padding = new Padding(4, 8, 0, 0), LinkColor = Brand.Cyan };
         more.Click += (_, _) => { showAll = !showAll; BuildStyles(); _ = UpdateStatus(); };
         styles.Controls.Add(more);
     }

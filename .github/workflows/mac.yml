@@ -26,6 +26,8 @@ jobs:
         run: .build/release/JustTypeIt --self-test --upgrade-22
       - name: Editor acceptance safety
         run: .build/release/JustTypeIt --self-test --editor-logic
+      - name: Twenty release 1.9 feature checks
+        run: .build/release/JustTypeIt --self-test --release-19
       - name: Shared rules are up to date for Windows
         run: |
           .build/release/JustTypeIt --self-test --export-rules /tmp/rules.json

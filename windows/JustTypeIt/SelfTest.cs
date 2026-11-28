@@ -27,9 +27,9 @@ static class SelfTest
         try
         {
             Record("Shared rules load", RuleData.Shared.Grammar.Count > 90 && RuleData.Shared.SkippedRules == 0, $"{RuleData.Shared.Grammar.Count} rules");
-            var upgradePrefs = new Prefs { CorrectnessOnly = true, PreserveDetails = true, QuickActions = new() { RewriteMode.Agenda } };
+            var upgradePrefs = new Prefs { CorrectnessOnly = true, PreserveDetails = true, WordTarget = 500, EditorFontSize = 18, QuickActions = new() { RewriteMode.Agenda } };
             var restoredPrefs = System.Text.Json.JsonSerializer.Deserialize<Prefs>(System.Text.Json.JsonSerializer.Serialize(upgradePrefs));
-            Record("Upgrade settings persist", restoredPrefs?.CorrectnessOnly == true && restoredPrefs.PreserveDetails && restoredPrefs.QuickActions[0] == RewriteMode.Agenda);
+            Record("Upgrade settings persist", restoredPrefs?.CorrectnessOnly == true && restoredPrefs.PreserveDetails && restoredPrefs.WordTarget == 500 && restoredPrefs.EditorFontSize == 18 && restoredPrefs.QuickActions[0] == RewriteMode.Agenda);
             var oldAI = Store.Shared.Prefs.AIEverywhere;
             Store.Shared.Prefs.AIEverywhere = false;
             using (var ui = new MainWindow())
@@ -44,6 +44,11 @@ static class SelfTest
                 ui.TestSearch(""); ui.TestNavigate();
                 ui.TestAIOnly(true);
                 Record("AI-only view excludes deterministic suggestions", ui.TestVisibleCount == 0);
+                ui.TestSetText("one\none\ntwo"); ui.TestWritingTool(WritingTool.UniqueLines);
+                Record("Offline editor tool is wired", ui.TestText.Replace("\r\n", "\n") == "one\ntwo");
+                ui.TestFontSize(18);
+                Record("Text size control preserves writing", ui.TestText.Replace("\r\n", "\n") == "one\ntwo");
+                Record("Focus view is wired", ui.TestToggleFocus());
             }
             Store.Shared.Prefs.AIEverywhere = oldAI;
             Record("Search fields allowed; password/address fields protected", !Everywhere.IsProtectedField("Search Google")

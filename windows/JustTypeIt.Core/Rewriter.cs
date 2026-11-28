@@ -18,6 +18,7 @@ public enum RewriteMode
     Improve, Professional, Casual, Shorter, Longer, Enthusiastic, Friendly, Confident, Clearer, Simpler,
     Formal, Diplomatic, Persuasive, GrammarOnly, Bullets, Summarize, Reply, Spanish, English,
     Empathetic, Direct, Subject, Actions, FollowUp, Decline, Executive, Agenda,
+    Welcome, Thanks, Support, Explain, Social, Bilingual,
 }
 
 public static class RewriteModes
@@ -32,7 +33,9 @@ public static class RewriteModes
         RewriteMode.Summarize => "Summarize", RewriteMode.Spanish => "Translate to Spanish", RewriteMode.English => "Translate to English",
         RewriteMode.Empathetic => "More empathetic", RewriteMode.Direct => "More direct", RewriteMode.Subject => "Email subject",
         RewriteMode.Actions => "Extract action items", RewriteMode.FollowUp => "Write a follow-up", RewriteMode.Decline => "Politely decline",
-        RewriteMode.Executive => "Executive summary", RewriteMode.Agenda => "Meeting agenda", _ => "Write a reply",
+        RewriteMode.Executive => "Executive summary", RewriteMode.Agenda => "Meeting agenda",
+        RewriteMode.Welcome => "Welcome message", RewriteMode.Thanks => "Thank-you message", RewriteMode.Support => "Customer-support reply",
+        RewriteMode.Explain => "Explain a correction", RewriteMode.Social => "Social post", RewriteMode.Bilingual => "English + Spanish", _ => "Write a reply",
     };
 
     public static string Instruction(this RewriteMode m) => m switch
@@ -63,6 +66,12 @@ public static class RewriteModes
         RewriteMode.Decline => "Write a brief polite decline responding to this text. Thank the sender for the invitation or offer, then courteously decline. Do not invent a reason, alternative commitment or excuse. Preserve supplied facts.",
         RewriteMode.Executive => "Summarize this text for a busy decision-maker in at most three sentences. Lead with the decision or main point; include only stated facts. Do not add inferred risks, decisions, reasons or next steps. Keep proposals as proposals, not confirmed decisions.",
         RewriteMode.Agenda => "Turn the supplied topics into a concise meeting agenda using bullet points. Do not invent attendees, durations, decisions, dates or topics.",
+        RewriteMode.Welcome => "Write a short warm welcome message from the supplied context. Address the person by the exact name supplied, if a name is present. Preserve supplied names. Do not invent names, benefits, offers or promises.",
+        RewriteMode.Thanks => "Write a genuine concise thank-you message using only the supplied context. Address the person by the exact name supplied, if a name is present. Preserve supplied names. Do not invent gifts, achievements or future commitments.",
+        RewriteMode.Support => "Draft a helpful customer-support response to the supplied message. Acknowledge the issue and ask for missing essential information if needed. Do not invent company policies, refunds, delivery dates or promises.",
+        RewriteMode.Explain => "Explain the grammar or wording correction suggested by the supplied text in plain language. If the text is already correct, say so; do not invent a rule or error. Give one brief example.",
+        RewriteMode.Social => "Turn the supplied text into one concise social post. Preserve its factual claims. Do not invent statistics, endorsements, hashtags, promotions or urgency.",
+        RewriteMode.Bilingual => "Write two versions of the supplied message: natural English and natural Spanish. Preserve meaning, tone, names, dates and numbers. Do not add commentary beyond the two language labels.",
         _ => "The text is a message the user received. Write a polite reply in the user's voice. Never use placeholders like [Name].",
     };
 
@@ -86,6 +95,7 @@ public static class RewriteModes
     {
         RewriteMode.Spanish => "Write ONLY in Spanish. Translate from English when needed; do not translate into English.",
         RewriteMode.English => "Write ONLY in English. Translate from Spanish when needed; do not translate into Spanish.",
+        RewriteMode.Bilingual => "Output English first under English:, then Spanish under Español:. Both versions must communicate the same meaning.",
         _ => "Keep the original language. Do not translate.",
     };
 }
@@ -232,6 +242,12 @@ public static class Rewriter
         return Details(source).SequenceEqual(Details(result));
     }
 
+    public static bool BilingualPreservesDetails(string source, string result)
+    {
+        int en = result.IndexOf("English:", StringComparison.Ordinal), es = result.IndexOf("Español:", StringComparison.Ordinal);
+        return en >= 0 && es > en + 8 && TranslationPreservesDetails(source, result[(en + 8)..es]) && TranslationPreservesDetails(source, result[(es + 8)..]);
+    }
+
     /// Finds an installed Ollama model (prefers small instruction models). Null if Ollama isn't running.
     public static async Task<string?> AvailableModel()
     {
@@ -303,7 +319,7 @@ public static class Rewriter
     public static async Task<List<string>> Versions(string text, RewriteMode mode, string? custom = null, int count = 3, CheckOptions? options = null, CancellationToken cancellationToken = default, bool varied = false)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 6000 || count <= 0 || cancellationToken.IsCancellationRequested) return new();
-        var protect = mode.IsTranslation() || options?.PreserveDetails == true;
+        var protect = mode.IsTranslation() || mode == RewriteMode.Bilingual || options?.PreserveDetails == true;
         var instruction = (custom != null ? $"Rewrite the text following this instruction: {custom}" : mode.Instruction()) + "\n" + mode.LanguageInstruction();
         var outList = new List<string>();
         if (await AvailableModel() != null)
@@ -321,6 +337,6 @@ public static class Rewriter
         if (cancellationToken.IsCancellationRequested) return new();
         if (outList.Count == 0 && custom == null && Offline(text, mode, options) is { } rule) outList.Add(rule);
         return outList.Select(v => mode == RewriteMode.Subject ? SuggestionTools.SubjectLine(v) : v)
-            .Where(v => v.Length > 0 && (!protect || TranslationPreservesDetails(text, v))).ToList();
+            .Where(v => v.Length > 0 && (!protect || (mode == RewriteMode.Bilingual ? BilingualPreservesDetails(text, v) : TranslationPreservesDetails(text, v)))).ToList();
     }
 }

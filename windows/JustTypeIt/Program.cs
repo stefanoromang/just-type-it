@@ -106,7 +106,7 @@ sealed class TrayApp : ApplicationContext
         startup.CheckedChanged += (_, _) => { Store.Shared.Prefs.StartWithWindows = startup.Checked; Store.Shared.Save(); Program.SetStartWithWindows(startup.Checked); };
         menu.Items.Add(startup);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("About Just Type It", null, (_, _) => MessageBox.Show("Just Type It\nCreated by Stefano Roman Gunness\nFree, private AI writing assistant.\nMIT License", "About Just Type It"));
+        menu.Items.Add("Why Stefano built Just Type It", null, (_, _) => MessageBox.Show("BIG IDEAS. FEWER TYPOS.\n\nWhy Stefano Roman Gunness built it\n\n1. Let the ideas out.\nA good thought should not get stuck behind a comma.\n\n2. Keep your voice. And your privacy.\nLocal writing tools help polish your words while you stay in control.\n\n3. Bring the help to the words.\nLess copy-paste gymnastics. More: yes, that is what I meant.\n\nProduct mission based on the creator's stated goals.\nFree · MIT License", "Just Type It — our story"));
         menu.Items.Add("Quit", null, (_, _) => { tray.Visible = false; Everywhere.Shared.Stop(); ExitThread(); });
         menu.Opening += (_, _) =>
         {

@@ -10,7 +10,8 @@ import SwiftUI
 enum RewriteMode: String, Codable, CaseIterable, Identifiable {
     case improve, professional, casual, shorter, longer, enthusiastic, friendly, confident, clearer, simpler,
          formal, diplomatic, persuasive, grammarOnly, bullets, summarize, reply, spanish, english,
-         empathetic, direct, subject, actions, followUp, decline, executive, agenda
+         empathetic, direct, subject, actions, followUp, decline, executive, agenda,
+         welcome, thanks, support, explain, social, bilingual
     var id: String { rawValue }
 
     var label: String {
@@ -42,6 +43,12 @@ enum RewriteMode: String, Codable, CaseIterable, Identifiable {
         case .decline: "Politely decline"
         case .executive: "Executive summary"
         case .agenda: "Meeting agenda"
+        case .welcome: "Welcome message"
+        case .thanks: "Thank-you message"
+        case .support: "Customer-support reply"
+        case .explain: "Explain a correction"
+        case .social: "Social post"
+        case .bilingual: "English + Spanish"
         }
     }
 
@@ -73,6 +80,12 @@ enum RewriteMode: String, Codable, CaseIterable, Identifiable {
         case .decline: "hand.raised.slash"
         case .executive: "doc.text"
         case .agenda: "calendar"
+        case .welcome: "hand.wave"
+        case .thanks: "heart.text.square"
+        case .support: "bubble.left.and.bubble.right"
+        case .explain: "lightbulb"
+        case .social: "text.bubble"
+        case .bilingual: "character.bubble"
         }
     }
 
@@ -87,6 +100,7 @@ enum RewriteMode: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .spanish: "Write ONLY in Spanish. Translate from English when needed; do not translate into English."
         case .english: "Write ONLY in English. Translate from Spanish when needed; do not translate into Spanish."
+        case .bilingual: "Output English first under English:, then Spanish under Español:. Both versions must communicate the same meaning."
         default: "Keep the original language. Do not translate."
         }
     }
@@ -120,6 +134,12 @@ enum RewriteMode: String, Codable, CaseIterable, Identifiable {
         case .decline: "Write a brief polite decline responding to this text. Thank the sender for the invitation or offer, then courteously decline. Do not invent a reason, alternative commitment or excuse. Preserve supplied facts."
         case .executive: "Summarize this text for a busy decision-maker in at most three sentences. Lead with the decision or main point; include only stated facts. Do not add inferred risks, decisions, reasons or next steps. Keep proposals as proposals, not confirmed decisions."
         case .agenda: "Turn the supplied topics into a concise meeting agenda using bullet points. Do not invent attendees, durations, decisions, dates or topics."
+        case .welcome: "Write a short warm welcome message from the supplied context. Address the person by the exact name supplied, if a name is present. Preserve supplied names. Do not invent names, benefits, offers or promises."
+        case .thanks: "Write a genuine concise thank-you message using only the supplied context. Address the person by the exact name supplied, if a name is present. Preserve supplied names. Do not invent gifts, achievements or future commitments."
+        case .support: "Draft a helpful customer-support response to the supplied message. Acknowledge the issue and ask for missing essential information if needed. Do not invent company policies, refunds, delivery dates or promises."
+        case .explain: "Explain the grammar or wording correction suggested by the supplied text in plain language. If the text is already correct, say so; do not invent a rule or error. Give one brief example."
+        case .social: "Turn the supplied text into one concise social post. Preserve its factual claims. Do not invent statistics, endorsements, hashtags, promotions or urgency."
+        case .bilingual: "Write two versions of the supplied message: natural English and natural Spanish. Preserve meaning, tone, names, dates and numbers. Do not add commentary beyond the two language labels."
         }
     }
 
@@ -132,7 +152,7 @@ enum RewriteMode: String, Codable, CaseIterable, Identifiable {
 enum Rewriter {
     static func versions(of text: String, mode: RewriteMode, custom: String? = nil, count: Int = 3, varied: Bool = false) async -> [String] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, count > 0, text.utf16.count <= 6000 else { return [] }
-        let protect = mode.isTranslation || Store.shared.prefs.preserveDetails
+        let protect = mode.isTranslation || mode == .bilingual || Store.shared.prefs.preserveDetails
         let instruction = (custom.map { "Rewrite the text following this instruction: \($0)" } ?? mode.instruction) + "\n" + mode.languageInstruction
         var out: [String] = []
         if AIEngine.available {
@@ -166,7 +186,7 @@ enum Rewriter {
         if Task.isCancelled { return [] }
         if out.isEmpty, custom == nil, mode.worksOffline, let rule = offline(text, mode: mode) { out.append(rule) }
         return out.map { mode == .subject ? SuggestionTools.subjectLine($0) : $0 }
-            .filter { !$0.isEmpty && (!protect || translationPreservesDetails(text, $0)) }
+            .filter { !$0.isEmpty && (!protect || (mode == .bilingual ? bilingualPreservesDetails(text, $0) : translationPreservesDetails(text, $0))) }
     }
 
     /// A translation must not silently change an amount, order number, date, URL or email address.
@@ -176,6 +196,12 @@ enum Rewriter {
                 .map { TextUtil.substring(text, $0.range) }
         }
         return details(source) == details(result)
+    }
+
+    static func bilingualPreservesDetails(_ source: String, _ result: String) -> Bool {
+        guard let split = result.range(of: "Español:"), let english = result.range(of: "English:"), english.upperBound <= split.lowerBound else { return false }
+        return translationPreservesDetails(source, String(result[english.upperBound..<split.lowerBound]))
+            && translationPreservesDetails(source, String(result[split.upperBound...]))
     }
 
     static func clean(_ s: String) -> String {
@@ -436,6 +462,7 @@ struct RewritePanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
+                BrandMark(size: 42)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Rewrite your selection").font(.title3.weight(.semibold))
                     Text("Choose a tone, shorten, or translate. You stay in control.").font(.caption).foregroundStyle(.secondary)
@@ -443,6 +470,7 @@ struct RewritePanelView: View {
                 Spacer()
                 Button("Customize…") { configuring = true }.disabled(working)
             }
+            Rectangle().fill(Brand.glow).frame(height: 2).opacity(0.7)
             DisclosureGroup(isExpanded: $showOriginal) {
                 ScrollView { Text(original).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: 90).padding(.top, 6)
@@ -453,12 +481,11 @@ struct RewritePanelView: View {
                     Button { go(m) } label: {
                         Label(m.label, systemImage: m.icon).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(mode == m ? .accentColor : nil)
+                    .buttonStyle(BrandActionStyle(selected: mode == m))
                     .disabled(working || (!aiAvailable && !m.worksOffline))
                 }
             }
-            }.frame(height: showMore ? 180 : 96)
+            }.frame(height: showMore ? 220 : 138)
             HStack {
                 Button(showMore ? "Fewer styles" : "More styles…") { showMore.toggle() }.buttonStyle(.link)
                 Spacer()
@@ -487,7 +514,9 @@ struct RewritePanelView: View {
                 }
                 TextEditor(text: $edited).font(.callout).frame(minHeight: 100, maxHeight: 180)
                     .accessibilityLabel("Editable rewrite preview")
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.1)))
+                    .scrollContentBackground(.hidden).padding(8).background(Brand.paper)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.edge))
                 DisclosureGroup("See changes") {
                     ScrollView { DiffText(old: original, new: edited).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 80)
                 }.font(.caption)
@@ -508,6 +537,8 @@ struct RewritePanelView: View {
             Spacer(minLength: 0)
         }
         .padding(18)
+        .background(Brand.canvas)
+        .tint(Brand.violet)
         .frame(minWidth: 560, minHeight: 480)
         .onExitCommand(perform: close)
         .onDisappear { rewriteTask?.cancel() }

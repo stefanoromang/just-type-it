@@ -182,6 +182,8 @@ struct Prefs: Codable {
     var quickActions: [RewriteMode] = RewriteMode.primary
     var preserveDetails = false
     var correctnessOnly = false
+    var wordTarget = 0
+    var editorFontSize = 16.0
     var defaultGoals = Goals()
     var dictionary: [String] = []
     var styleRules: [StyleRule] = []
@@ -217,6 +219,9 @@ struct Prefs: Codable {
         quickActions = RewriteMode.normalized(((try? c.decode([String].self, forKey: .quickActions)) ?? []).compactMap(RewriteMode.init(rawValue:)))
         preserveDetails = (try? c.decode(Bool.self, forKey: .preserveDetails)) ?? false
         correctnessOnly = (try? c.decode(Bool.self, forKey: .correctnessOnly)) ?? false
+        wordTarget = min(100_000, max(0, (try? c.decode(Int.self, forKey: .wordTarget)) ?? 0))
+        let size = (try? c.decode(Double.self, forKey: .editorFontSize)) ?? 16
+        editorFontSize = size.isFinite ? min(28, max(12, size)) : 16
         defaultGoals = (try? c.decode(Goals.self, forKey: .defaultGoals)) ?? def.defaultGoals
         dictionary = (try? c.decode([String].self, forKey: .dictionary)) ?? def.dictionary
         styleRules = (try? c.decode([StyleRule].self, forKey: .styleRules)) ?? def.styleRules

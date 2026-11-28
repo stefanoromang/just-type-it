@@ -32,9 +32,9 @@ struct SuggestionsPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                ScoreRing(score: model.metrics.overall, size: 44)
+                BrandMark(size: 42)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Writing review").font(.system(size: 17, weight: .semibold))
+                    Text("Make your words shine.").font(.system(size: 16, weight: .semibold))
                     Text(model.aiChecking ? "AI is reviewing…" : "\(model.issues.count) suggestion\(model.issues.count == 1 ? "" : "s") · on-device checks")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -53,6 +53,8 @@ struct SuggestionsPanel: View {
                 .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Review options").help("Filters and batch corrections")
             }
             .padding(16)
+            .background(Brand.panel)
+            Rectangle().fill(Brand.glow).frame(height: 2).opacity(0.55).padding(.horizontal, 16).padding(.bottom, 12)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 112))], spacing: 6) {
                 chip(nil, "All", model.issues.count, .accentColor)
                 ForEach(IssueGroup.allCases) { g in chip(g, g.label, model.issues.filter { $0.group == g }.count, g.color) }
@@ -66,8 +68,8 @@ struct SuggestionsPanel: View {
                     Button { model.suggestionQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear suggestion search")
                 }
-            }.padding(9).background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.1)))
+            }.padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Brand.paper))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.edge.opacity(0.7)))
                 .padding(.horizontal, 16).padding(.bottom, 10)
             HStack {
                 Text("\(model.visibleIssues.count) shown\(model.aiOnly ? " · AI only" : "")\(model.correctnessFocus ? " · correctness" : "")")
@@ -103,6 +105,7 @@ struct SuggestionsPanel: View {
                 }
             }
         }
+        .background(Brand.canvas)
         .onChange(of: model.suggestionQuery) { _, _ in model.applyHighlights() }
         .onChange(of: model.aiOnly) { _, _ in model.applyHighlights() }
     }
@@ -116,8 +119,8 @@ struct SuggestionsPanel: View {
                 Text("\(n)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
             }
             .padding(.horizontal, 8).padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 7).fill(model.filter == g ? color.opacity(0.13) : Color.primary.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(model.filter == g ? color.opacity(0.5) : .clear))
+            .background(RoundedRectangle(cornerRadius: 8).fill(model.filter == g ? color.opacity(0.16) : Brand.card))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(model.filter == g ? color.opacity(0.6) : Brand.edge.opacity(0.45)))
         }.buttonStyle(.plain).accessibilityLabel("\(label), \(n) suggestions")
             .accessibilityAddTraits(model.filter == g ? [.isSelected] : [])
     }

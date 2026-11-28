@@ -12,6 +12,8 @@ public sealed class Prefs
     public List<RewriteMode> QuickActions { get; set; } = new(RewriteModes.Primary);
     public bool PreserveDetails { get; set; }
     public bool CorrectnessOnly { get; set; }
+    public int WordTarget { get; set; }
+    public float EditorFontSize { get; set; } = 12;
     public Goals DefaultGoals { get; set; } = new();
     public List<string> Dictionary { get; set; } = new();
     public List<StyleRule> StyleRules { get; set; } = new();
@@ -51,6 +53,8 @@ public sealed class Store
             Prefs.Languages = (Prefs.Languages ?? new()).Where(code => Languages.All.Any(l => l.Code == code)).Distinct().ToList();
             if (Prefs.Languages.Count == 0) Prefs.Languages = new(Languages.Defaults);
             Prefs.QuickActions = RewriteModes.Normalize(Prefs.QuickActions).ToList();
+            Prefs.WordTarget = Math.Clamp(Prefs.WordTarget, 0, 100_000);
+            Prefs.EditorFontSize = float.IsFinite(Prefs.EditorFontSize) ? Math.Clamp(Prefs.EditorFontSize, 10, 24) : 12;
             var d = Path.Combine(Dir, "draft.txt");
             DraftText = File.Exists(d) ? File.ReadAllText(d) : Welcome;
         }

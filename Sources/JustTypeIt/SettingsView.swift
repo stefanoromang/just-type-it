@@ -13,13 +13,17 @@ struct SettingsView: View {
             styleGuide.tabItem { Label("Style Guide", systemImage: "building.2") }
             snippets.tabItem { Label("Snippets", systemImage: "text.badge.plus") }
             everywhere.tabItem { Label("Everywhere", systemImage: "macwindow.on.rectangle") }
+            ScrollView { OriginStory() }.tabItem { Label("Our story", systemImage: "book.closed") }
         }
-        .frame(width: 600, height: 460)
+        .frame(width: 680, height: 540).background(Brand.canvas).tint(Brand.violet)
     }
 
     private var general: some View {
         Form {
             LabeledContent("Writing languages") { LanguageMenu(store: store).fixedSize() }
+            Picker("Editor text size", selection: $store.prefs.editorFontSize) {
+                ForEach([12.0, 14, 16, 18, 20, 24, 28], id: \.self) { Text("\(Int($0)) pt").tag($0) }
+            }
             Picker("English variety", selection: $store.prefs.dialect) {
                 ForEach(Dialect.allCases) { Text($0.label).tag($0) }
             }

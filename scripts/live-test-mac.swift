@@ -3,6 +3,8 @@
 // autocorrect, underlines, the suggestion badge, tone emoji and the green check. Run: swift scripts/live-test-mac.swift
 import AppKit
 
+var targetEditor: AXUIElement?
+
 func attr(_ e: AXUIElement, _ k: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
 func textArea(_ e: AXUIElement, _ d: Int = 0) -> AXUIElement? {
     if attr(e, kAXRoleAttribute) as? String == "AXTextArea" { return e }
@@ -14,6 +16,12 @@ func type(_ s: String) {
     for ch in s {
         guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.TextEdit" else {
             print("INCONCLUSIVE: focus moved away from TextEdit; stopped before sending more keys."); exit(2)
+        }
+        if let targetEditor {
+            let app = AXUIElementCreateApplication(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit").first!.processIdentifier)
+            guard let focus = attr(app, kAXFocusedUIElementAttribute), CFGetTypeID(focus) == AXUIElementGetTypeID(), CFEqual(focus, targetEditor) else {
+                print("INCONCLUSIVE: the test document lost text focus; stopped before typing elsewhere."); exit(2)
+            }
         }
         var u = Array(String(ch).utf16)
         for down in [true, false] {
@@ -52,6 +60,16 @@ usleep(800_000)
 guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.TextEdit" else { print("FAIL TextEdit is not frontmost (\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"))"); exit(2) }
 let ax = AXUIElementCreateApplication(te.processIdentifier)
 guard let w = (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first, let ta = textArea(w) else { print("FAIL no TextEdit text area"); exit(1) }
+AXUIElementSetAttributeValue(ta, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+if let raw = attr(ta, kAXPositionAttribute), CFGetTypeID(raw) == AXValueGetTypeID() {
+    var point = CGPoint.zero
+    if AXValueGetValue(raw as! AXValue, .cgPoint, &point) {
+        point.x += 60; point.y += 35
+        for kind in [CGEventType.leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap) }
+        usleep(200_000)
+    }
+}
+targetEditor = ta
 
 var results: [(String, Bool, String)] = []
 // 1. Autocorrect while typing

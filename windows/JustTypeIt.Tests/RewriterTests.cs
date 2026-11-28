@@ -82,6 +82,12 @@ public class RewriterTests
     [InlineData(RewriteMode.Executive, "The supplier approved the discount.", "The discount has supplier approval.", "English")]
     [InlineData(RewriteMode.Agenda, "Review stock and delivery delays.", "- Review stock\n- Discuss delivery delays", "English")]
     [InlineData(RewriteMode.Direct, "Please send order A729.", "Send order B729.", "Reject")]
+    [InlineData(RewriteMode.Welcome, "Welcome Ana to the team.", "Welcome to the team, Ana!", "English")]
+    [InlineData(RewriteMode.Thanks, "Thank Marco for reviewing the contract.", "Thank you, Marco, for reviewing the contract.", "English")]
+    [InlineData(RewriteMode.Support, "The delivery is late.", "Please share the tracking information for the late delivery.", "English")]
+    [InlineData(RewriteMode.Explain, "Why is she goes correct?", "She goes uses the present-tense third-person singular.", "English")]
+    [InlineData(RewriteMode.Social, "Our inventory guide helps restaurants.", "Help your restaurant plan with our inventory guide.", "English")]
+    [InlineData(RewriteMode.Bilingual, "Order A729: 24", "English:\nOrder A729: 24\nEspañol:\nPedido A729: 24", "Bilingual")]
     public async Task TranslationFlowsThroughLocalAI(RewriteMode mode, string source, string translated, string language)
     {
         var portProbe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
@@ -133,6 +139,7 @@ public class RewriterTests
                 Assert.Contains("ONLY in " + language, instruction);
                 Assert.DoesNotContain("never translate", instruction);
             }
+            else if (mode == RewriteMode.Bilingual) { Assert.Contains("English:", instruction); Assert.Contains("Español:", instruction); Assert.DoesNotContain("Keep the original language", instruction); }
             else { Assert.Contains(mode.Instruction(), instruction); Assert.Contains("original language", instruction); }
         }
         finally { Rewriter.OllamaUrl = previous; server.Stop(); }

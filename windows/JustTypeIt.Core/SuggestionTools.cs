@@ -34,4 +34,12 @@ public static class SuggestionTools
             if (line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) line = line[prefix.Length..].Trim();
         return line;
     }
+
+    public static string Report(IEnumerable<Issue> source)
+    {
+        var issues = source.OrderBy(i => i.Start).ToList();
+        string Escape(string s) => s.Replace('\r', ' ').Replace('\n', ' ').Replace('`', '\'');
+        return $"# Just Type It — suggestion report\n\n{issues.Count} suggestions. Review before applying; automated advice is not guaranteed correct.\n\n"
+            + string.Join("\n\n", issues.Select((i, n) => $"{n + 1}. **{Escape(i.Title)}** · {i.Group}{(i.Source == IssueSource.AI ? " · AI suggestion" : "")}\n   - Original: `{Escape(i.Original)}`\n   - Suggested: `{Escape(CopyText(i))}`\n   - Why: {Escape(i.Explanation)}")) + "\n";
+    }
 }

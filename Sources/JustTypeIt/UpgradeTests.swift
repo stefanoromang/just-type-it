@@ -14,13 +14,22 @@ import SwiftUI
         model.metrics = Metrics.compute(model.text, issues: model.issues)
         let rewrite = CommandLine.arguments.contains("--rewrite-panel")
         let main = CommandLine.arguments.contains("--main-window")
-        if main { model.docID = UUID() }
-        let size = main ? NSSize(width: 1200, height: 760) : rewrite ? NSSize(width: 600, height: 680) : NSSize(width: 390, height: 700)
-        let content = main ? AnyView(MainView(model: model, store: Store.shared)) : rewrite ? AnyView(RewritePanelView(original: "Please send order A729 for 24 boxes by Friday.", aiAvailable: AIEngine.available, replace: { _ in }, copy: { _ in }, close: {})) : AnyView(SuggestionsPanel(model: model))
+        let story = CommandLine.arguments.contains("--story")
+        let screenshotDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("opencode/jti-screenshot-\(UUID().uuidString)")
+        let screenshotStore = Store(directory: screenshotDirectory)
+        let sample = Document(title: "A little clearer. A lot more you.", text: model.text)
+        screenshotStore.documents = [sample]
+        screenshotStore.saveNow()
+        defer { try? FileManager.default.removeItem(at: screenshotDirectory) }
+        if main { model.docID = sample.id }
+        let size = main ? NSSize(width: 1280, height: 800) : story ? NSSize(width: 640, height: 560) : rewrite ? NSSize(width: 600, height: 680) : NSSize(width: 390, height: 700)
+        let content = main ? AnyView(MainView(model: model, store: screenshotStore)) : story ? AnyView(OriginStory()) : rewrite ? AnyView(RewritePanelView(original: "Please send order A729 for 24 boxes by Friday.", aiAvailable: AIEngine.available, replace: { _ in }, copy: { _ in }, close: {})) : AnyView(SuggestionsPanel(model: model))
         let view = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
         if CommandLine.arguments.contains("--light") { view.appearance = NSAppearance(named: .aqua) }
+        if CommandLine.arguments.contains("--dark") { view.appearance = NSAppearance(named: .darkAqua) }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         if CommandLine.arguments.contains("--light") { window.appearance = NSAppearance(named: .aqua) }
+        if CommandLine.arguments.contains("--dark") { window.appearance = NSAppearance(named: .darkAqua) }
         window.backgroundColor = .windowBackgroundColor
         window.contentView = view
         window.center(); window.makeKeyAndOrderFront(nil)
@@ -28,6 +37,30 @@ import SwiftUI
         NSApp.activate(ignoringOtherApps: true)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         view.layoutSubtreeIfNeeded()
+        if main && CommandLine.arguments.contains("--focus-check") {
+            let original = model.text
+            let originalView = model.textView
+            model.focusMode = true
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            model.focusMode = false
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            guard model.text == original, model.textView === originalView else { print("FAIL focus view rebuilt or changed the editor"); return 1 }
+            print("PASS focus view restores panels without replacing editor or text")
+        }
+        if main && CommandLine.arguments.contains("--font-check") {
+            let old = Store.shared.prefs.editorFontSize
+            screenshotStore.prefs.editorFontSize = 24; Store.shared.prefs.editorFontSize = 24
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let valid = model.textView?.font?.pointSize == 24
+            screenshotStore.prefs.editorFontSize = old; Store.shared.prefs.editorFontSize = old
+            guard valid else { print("FAIL native editor text size did not update"); return 1 }
+            print("PASS native editor text size changes without editing writing")
+        }
+        let focusScreenshot = main && CommandLine.arguments.contains("--focus-view")
+        if focusScreenshot {
+            model.focusMode = true
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        }
         if rewrite && CommandLine.arguments.contains("--generate-preview") {
             let ax = AXUIElementCreateApplication(getpid())
             let action = FocusedEditor.search(roots: [ax], maxNodes: 500, maxDepth: 25, children: { FocusedEditor.attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }) {
@@ -55,9 +88,21 @@ import SwiftUI
         if let index = CommandLine.arguments.firstIndex(of: "--screen-output"), CommandLine.arguments.indices.contains(index + 1) {
             let capture = Process(); capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             capture.arguments = ["-x", "-l", String(window.windowNumber), CommandLine.arguments[index + 1]]
-            do { try capture.run(); capture.waitUntilExit() } catch { print("Snapshot unavailable:", error) }
+            do {
+                try capture.run(); capture.waitUntilExit()
+                guard capture.terminationStatus == 0, FileManager.default.fileExists(atPath: CommandLine.arguments[index + 1]) else { print("FAIL screenshot capture"); return 1 }
+            } catch { print("FAIL screenshot capture:", error); return 1 }
         }
         let ax = AXUIElementCreateApplication(getpid())
+        if story { print("PASS story renders with supplied brand asset"); return 0 }
+        if focusScreenshot {
+            let exit = FocusedEditor.search(roots: [ax], maxNodes: 500, maxDepth: 25, children: { FocusedEditor.attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }) {
+                let label = (FocusedEditor.string($0, kAXTitleAttribute) ?? "") + (FocusedEditor.string($0, kAXDescriptionAttribute) ?? "")
+                return FocusedEditor.string($0, kAXRoleAttribute) == "AXButton" && label.contains("Exit focus")
+            }
+            print(exit == nil ? "FAIL focus exit control missing" : "PASS focus exit control is accessible")
+            return exit == nil ? 1 : 0
+        }
         if rewrite {
             let action = FocusedEditor.search(roots: [ax], maxNodes: 500, maxDepth: 25, children: { FocusedEditor.attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }) {
                 let label = (FocusedEditor.string($0, kAXTitleAttribute) ?? "") + (FocusedEditor.string($0, kAXDescriptionAttribute) ?? "")

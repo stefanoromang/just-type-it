@@ -39,16 +39,21 @@ struct MainView: View {
     @VState private var search = ""
     @VState private var rewriteSource: (text: String, full: String, range: NSRange)?
     @VState private var showRewrite = false
+    @VState private var wordTarget = false
+    @VState private var columnVisibility: NavigationSplitViewVisibility = .all
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebar.navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } detail: {
             HSplitView {
                 editor.frame(minWidth: 420)
-                rightPanel.frame(minWidth: 350, idealWidth: 390, maxWidth: 460)
+                if !model.focusMode { rightPanel.frame(minWidth: 350, idealWidth: 390, maxWidth: 460) }
             }
         }
+        .tint(Brand.violet)
+        .background(Brand.canvas)
+        .onChange(of: model.focusMode) { _, enabled in columnVisibility = enabled ? .detailOnly : .all }
         .onAppear {
             if model.docID == nil, let d = store.documents.sorted(by: { $0.modified > $1.modified }).first { model.load(d) }
         }
@@ -58,9 +63,18 @@ struct MainView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .openDocument)) { _ in openFile() }
         .onReceive(NotificationCenter.default.publisher(for: .exportDocument)) { _ in exportFile() }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleFocusWriting)) { _ in model.focusMode.toggle() }
         .onChange(of: store.prefs.correctnessOnly) { _, _ in model.recheck(immediate: true) }
         .onChange(of: store.prefs.aiChecks) { _, _ in model.recheck(immediate: true) }
         .sheet(isPresented: $showGoals) { GoalsSheet(model: model) }
+        .sheet(isPresented: $wordTarget) {
+            VStack(alignment: .leading, spacing: 16) {
+                Label("A little writing goal", systemImage: "target").font(.title3.bold())
+                Text("Set 0 to turn the goal off. Your progress stays on this Mac.").foregroundStyle(.secondary)
+                Stepper(value: $store.prefs.wordTarget, in: 0...100_000, step: 50) { Text("\(store.prefs.wordTarget) words") }
+                HStack { Button("No target") { store.prefs.wordTarget = 0 }; Spacer(); Button("Done") { wordTarget = false }.keyboardShortcut(.defaultAction) }
+            }.padding(24).frame(width: 380)
+        }
         .sheet(isPresented: $showRewrite) {
             if let src = rewriteSource {
                 RewritePanelView(original: src.text, aiAvailable: AIEngine.available, replace: { result in
@@ -83,6 +97,15 @@ struct MainView: View {
 
     private var sidebar: some View {
         VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                BrandMark(size: 42)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Just Type It").font(.headline)
+                    Text("Your voice. A little brighter.").font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }.padding(16).background(Brand.panel)
+            Rectangle().fill(Brand.glow).frame(height: 2).opacity(0.7)
             List(selection: Binding(get: { model.docID }, set: { id in
                 if let id, let d = store.documents.first(where: { $0.id == id }) { model.load(d) }
             })) {
@@ -101,6 +124,7 @@ struct MainView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
             .searchable(text: $search, placement: .sidebar, prompt: "Search documents")
             Divider()
             HStack {
@@ -109,8 +133,9 @@ struct MainView: View {
                 Spacer()
                 SettingsLink { Image(systemName: "gearshape") }.help("Settings")
             }
-            .buttonStyle(.borderless).padding(10)
+            .buttonStyle(.borderless).padding(12)
         }
+        .background(Brand.canvas)
     }
 
     private var filteredDocs: [Document] {
@@ -125,6 +150,9 @@ struct MainView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
             HStack {
+                if model.focusMode {
+                    Button { model.focusMode = false } label: { Label("Exit focus", systemImage: "sidebar.left") }.keyboardShortcut(.escape, modifiers: [])
+                }
                 TextField("Title", text: Binding(get: {
                     store.documents.first { $0.id == model.docID }?.title ?? ""
                 }, set: { v in
@@ -150,6 +178,20 @@ struct MainView: View {
                 LanguageMenu(store: store) { model.recheck(immediate: true) }
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                Menu {
+                    Section("Selection—or whole document") {
+                        ForEach(WritingTool.allCases) { tool in Button(tool.label) { model.applyWritingTool(tool) } }
+                    }
+                    Divider()
+                    Button(model.focusMode ? "Exit focus view" : "Focus writing view") { model.focusMode.toggle() }
+                    Button("Word target…") { wordTarget = true }
+                    Menu("Text size") {
+                        ForEach([12.0, 14, 16, 18, 20, 24, 28], id: \.self) { size in
+                            Button("\(Int(size)) pt\(store.prefs.editorFontSize == size ? " ✓" : "")") { store.prefs.editorFontSize = size }
+                        }
+                    }
+                    Button("Export suggestion report…") { exportReport() }
+                } label: { Image(systemName: "textformat.abc") }.help("Offline text tools and editor options").accessibilityLabel("Writing tools")
                 Button { showSendCheck = true } label: { Image(systemName: "paperplane") }
                     .accessibilityLabel("Ready to send?")
                     .help("Final check before you send: mistakes, attachments, tone")
@@ -165,11 +207,17 @@ struct MainView: View {
             }.controlSize(.small)
             }
             .padding(.horizontal, 24).padding(.vertical, 12)
-            Divider()
+            .background(Brand.panel)
+            Rectangle().fill(Brand.glow).frame(height: 1).opacity(0.55)
             TextEditorView(model: model)
             Divider()
             HStack(spacing: 16) {
                 Text("\(model.metrics.words) words").monospacedDigit()
+                if store.prefs.wordTarget > 0 {
+                    Button { wordTarget = true } label: {
+                        HStack(spacing: 5) { ProgressView(value: WritingProgress.fraction(words: model.metrics.words, target: store.prefs.wordTarget)).frame(width: 55); Text("/ \(store.prefs.wordTarget)") }
+                    }.buttonStyle(.plain).help("Change word target")
+                }
                 Text("\(model.metrics.characters) characters").monospacedDigit()
                 Text("\(max(1, Int(model.metrics.readingTime.rounded(.up)))) min read")
                 Spacer()
@@ -184,9 +232,9 @@ struct MainView: View {
                     Text(AIEngine.unavailableReason).lineLimit(1).help(AIEngine.unavailableReason)
                 }
             }
-            .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.vertical, 7)
+            .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.vertical, 9).background(Brand.panel)
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(Brand.paper)
     }
 
     // MARK: Right panel
@@ -198,8 +246,9 @@ struct MainView: View {
                     Button { panel = p } label: {
                         Label(p.label, systemImage: p.icon).font(.system(size: 11, weight: .medium)).lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(panel == p ? Color.accentColor.opacity(0.15) : .clear))
-                        .foregroundStyle(panel == p ? Color.accentColor : .secondary)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(panel == p ? Brand.violet.opacity(0.15) : .clear))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(panel == p ? Brand.violet.opacity(0.3) : .clear))
+                        .foregroundStyle(panel == p ? Brand.violet : .secondary)
                     }.buttonStyle(.plain).accessibilityAddTraits(panel == p ? [.isSelected] : [])
                 }
             }
@@ -217,10 +266,18 @@ struct MainView: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Brand.canvas)
     }
 
     // MARK: Files
+
+    private func exportReport() {
+        let panel = NSSavePanel(); panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+        panel.nameFieldStringValue = "Writing suggestions.md"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try SuggestionTools.report(model.visibleIssues).write(to: url, atomically: true, encoding: .utf8); model.status = "Suggestion report saved." }
+        catch { model.status = "Could not save report: \(error.localizedDescription)" }
+    }
 
     private func newDoc() {
         let d = Document(title: "", text: "", goals: store.prefs.defaultGoals)

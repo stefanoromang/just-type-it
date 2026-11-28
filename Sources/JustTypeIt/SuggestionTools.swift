@@ -48,4 +48,12 @@ enum SuggestionTools {
         }
         return line
     }
+
+    static func report(_ issues: [Issue]) -> String {
+        let escape: (String) -> String = { $0.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "`", with: "'") }
+        let items = issues.sorted { $0.range.location < $1.range.location }.enumerated().map { index, issue in
+            "\(index + 1). **\(escape(issue.title))** · \(issue.group.label)\(issue.source == .ai ? " · AI suggestion" : "")\n   - Original: `\(escape(issue.original))`\n   - Suggested: `\(escape(copyText(issue)))`\n   - Why: \(escape(issue.explanation))"
+        }
+        return "# Just Type It — suggestion report\n\n\(issues.count) suggestions. Review before applying; automated advice is not guaranteed correct.\n\n" + items.joined(separator: "\n\n") + "\n"
+    }
 }

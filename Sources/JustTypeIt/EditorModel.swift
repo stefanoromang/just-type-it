@@ -19,6 +19,7 @@ final class EditorModel: ObservableObject {
     @Published var suggestionQuery = ""
     @Published var priorityOrder = false
     @Published var aiOnly = false
+    @Published var focusMode = false
     var correctnessFocus: Bool {
         get { store.prefs.correctnessOnly }
         set { store.prefs.correctnessOnly = newValue; recheck(immediate: true) }
@@ -282,6 +283,15 @@ final class EditorModel: ObservableObject {
     func insertAtCursor(_ s: String) {
         guard let tv = textView else { setText(text + s); return }
         replace(tv.selectedRange(), with: s)
+    }
+
+    func applyWritingTool(_ tool: WritingTool) {
+        guard !text.isEmpty else { return }
+        let selected = textView?.selectedRange() ?? NSRange(location: 0, length: 0)
+        let range = selected.length > 0 ? selected : NSRange(location: 0, length: (text as NSString).length)
+        let original = TextUtil.substring(text, range)
+        if replace(range, with: tool.apply(original)) { status = "\(tool.label) applied. Undo with ⌘Z." }
+        else { status = "No change needed." }
     }
 
     // MARK: Underlines

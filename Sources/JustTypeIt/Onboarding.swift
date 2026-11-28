@@ -30,7 +30,7 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 84, height: 84)
+            BrandMark(size: 84)
             Text("Just Type It checks your writing everywhere").font(.title2.bold()).multilineTextAlignment(.center)
             Text("Type in Outlook, Mail, Gmail, Word, Slack, Teams, Notes or any other app. Mistakes are underlined as you type, and you can fix each one with a click.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 440)
@@ -51,6 +51,7 @@ struct OnboardingView: View {
             Button(trusted ? "Get started" : "Continue without other apps", action: done).buttonStyle(.borderedProminent).controlSize(.large)
         }
         .padding(28)
+        .background(Brand.canvas).tint(Brand.violet)
         .frame(width: 560)
         .onReceive(timer) { _ in
             let now = AXIsProcessTrusted()
