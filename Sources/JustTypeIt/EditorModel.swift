@@ -8,6 +8,7 @@ import SwiftUI
 @MainActor
 final class EditorModel: ObservableObject {
     @Published var text: String = ""
+    @Published private(set) var activity = WritingActivity()
     @Published var issues: [Issue] = []
     @Published var metrics = Metrics()
     @Published var selectedIssueID: UUID?
@@ -26,7 +27,8 @@ final class EditorModel: ObservableObject {
     }
 
     weak var textView: NSTextView?
-    private let store = Store.shared
+    let store: Store
+    init(store: Store? = nil) { self.store = store ?? Store.shared }
     private var checkTask: Task<Void, Never>?
     private var aiTask: Task<Void, Never>?
     private var ignored: Set<String> = []
@@ -44,6 +46,7 @@ final class EditorModel: ObservableObject {
         aiTask?.cancel(); checkTask?.cancel(); metricsTask?.cancel()
         store.saveNow()
         docID = doc.id
+        activity = WritingActivity()
         text = doc.text
         goals = doc.goals
         ignored = doc.ignoredKeys
@@ -55,8 +58,9 @@ final class EditorModel: ObservableObject {
         recheck(immediate: true)
     }
 
-    func textChanged(_ new: String) {
+    func textChanged(_ new: String, tool: Bool = false) {
         guard new != text else { return }
+        activity.record(tool: tool)
         aiTask?.cancel()
         revision = UUID(); activeAIRequest = UUID(); aiChecking = false
         let delta = (new as NSString).length - (text as NSString).length
@@ -200,10 +204,11 @@ final class EditorModel: ObservableObject {
             guard tv.string == text, tv.shouldChangeText(in: range, replacementString: s) else { return false }
             tv.textStorage?.replaceCharacters(in: range, with: s)
             tv.setSelectedRange(NSRange(location: range.location + (s as NSString).length, length: 0))
+            // Synchronize before AppKit notifies the delegate, so it cannot double-count the edit.
+            textChanged(tv.string, tool: true)
             tv.didChangeText()
-            if text != tv.string { textChanged(tv.string) }
         } else {
-            textChanged((text as NSString).replacingCharacters(in: range, with: s))
+            textChanged((text as NSString).replacingCharacters(in: range, with: s), tool: true)
         }
         return true
     }

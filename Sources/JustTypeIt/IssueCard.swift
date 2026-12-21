@@ -5,6 +5,10 @@ import SwiftUI
 
 /// One suggestion: what's wrong, why, and one-click fixes.
 struct IssueCard: View {
+    @ObservedObject private var theme = WritingTheme.shared
+    private var appearance: WritingAppearance { theme.mode }
+    @ObservedObject private var store = Store.shared
+    private var ui: InterfaceLanguage { store.prefs.interfaceLanguage }
     let issue: Issue
     @ObservedObject var model: EditorModel
     var compact = false
@@ -15,12 +19,13 @@ struct IssueCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Circle().fill(issue.group.color).frame(width: 6, height: 6)
-                Text(issue.title).font(.callout.weight(.semibold)).lineLimit(2)
+            HStack(spacing: 7) {
+                Circle().fill(issue.group.color).frame(width: 7, height: 7).accessibilityHidden(true)
+                Text(ui.text(issue.group.label)).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
                 if issue.source == .ai { Label("AI", systemImage: "sparkles").font(.caption2).foregroundStyle(.purple) }
             }
+            Text(issue.title).font(.headline).fixedSize(horizontal: false, vertical: true)
             if !issue.replacements.isEmpty {
                 fixRow
             } else if issue.range.length <= 60 {
@@ -32,17 +37,16 @@ struct IssueCard: View {
                 actions
             }
             if !compact {
-                Button(expanded || model.selectedIssueID == issue.id ? "Hide explanation" : "Why this suggestion?") {
+                Button(ui.text(expanded || model.selectedIssueID == issue.id ? "Hide explanation" : "Why this suggestion?")) {
                     if expanded || model.selectedIssueID == issue.id { expanded = false; model.selectedIssueID = nil }
                     else { expanded = true; model.select(issue) }
                 }.buttonStyle(.link).font(.caption)
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.card))
-        .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(issue.group.color.opacity(0.75)).frame(width: 3).padding(.vertical, 18) }
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(model.selectedIssueID == issue.id ? Brand.violet.opacity(0.65) : Brand.edge.opacity(0.5), lineWidth: 1))
-        .shadow(color: .black.opacity(0.07), radius: 7, y: 3)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(appearance.card))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(model.selectedIssueID == issue.id ? appearance.action : appearance.edge, lineWidth: model.selectedIssueID == issue.id ? 2 : 1))
+        .shadow(color: .black.opacity(0.04), radius: 3, y: 1)
     }
 
     private var fixRow: some View {
@@ -53,7 +57,7 @@ struct IssueCard: View {
                     Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            FlowButtons(options: issue.replacements, color: issue.group.color) { rep in
+            FlowButtons(options: issue.replacements, color: appearance.action, ui: ui) { rep in
                 if model.accept(issue, replacement: rep) { onDone() }
             }
         }
@@ -69,7 +73,7 @@ struct IssueCard: View {
                         loadingRewrites = false
                     }
                 } label: {
-                    Label(loadingRewrites ? "Writing…" : "Suggest rewrites", systemImage: "sparkles")
+                    Label(ui.text(loadingRewrites ? "Writing…" : "Suggest rewrites"), systemImage: "sparkles")
                 }
                 .disabled(loadingRewrites)
             }
@@ -84,13 +88,13 @@ struct IssueCard: View {
 
     private var actions: some View {
         HStack(spacing: 12) {
-            Button { model.dismiss(issue); onDone() } label: { Label("Dismiss", systemImage: "xmark") }
+            Button { model.dismiss(issue); onDone() } label: { Label(ui.text("Dismiss"), systemImage: "xmark") }
             Button {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(SuggestionTools.copyText(issue), forType: .string)
-            } label: { Label("Copy fix", systemImage: "doc.on.doc") }
+            } label: { Label(ui.text("Copy fix"), systemImage: "doc.on.doc") }
             if issue.kind.hasPrefix("Spelling") {
-                Button { model.addToDictionary(issue); onDone() } label: { Label("Add to dictionary", systemImage: "book") }
+                Button { model.addToDictionary(issue); onDone() } label: { Label(ui.text("Add to dictionary"), systemImage: "book") }
             }
         }
         .buttonStyle(.borderless)
@@ -102,13 +106,14 @@ struct IssueCard: View {
 struct FlowButtons: View {
     let options: [String]
     let color: Color
+    var ui: InterfaceLanguage = .english
     let action: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(options.prefix(4).enumerated()), id: \.offset) { _, o in
                 Button { action(o) } label: {
-                    Text(o.isEmpty ? "Remove" : o)
+                    Text(o.isEmpty ? ui.text("Remove") : o)
                          .font(.callout.weight(.semibold))
                         .foregroundStyle(.primary)
                          .padding(.horizontal, 10).padding(.vertical, 5)

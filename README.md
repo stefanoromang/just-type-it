@@ -29,11 +29,18 @@ The email is almost right. The idea is there. One sentence is doing cartwheels.
 - **Keep the big things yours.** Reviewable suggestions, editable previews, and tested correction undo.
 - **Bring the right energy.** Seven customizable Quick Actions, with more writing styles a click away.
 - **Work in two languages.** English and Spanish are on by default. Choose from 27 writing-language entries; support depth depends on system dictionaries and the available local model.
+- **Switch the editor interface:** choose **English** or **Español** in Settings (on Mac, under General). This changes review and rewrite controls, not your writing languages. [What is translated / Qué se traduce](docs/INTERFACE-LANGUAGE.md).
 - **Keep it local.** Apple Intelligence on Mac; optional Ollama on Windows. [Disable Ollama cloud features for local-only use](#windows)—localhost alone is not a privacy guarantee. No cloud AI account added by this app.
 
 > **A sensible promise:** helpful checks, not infallibility. Supported apps must expose editable text and word positions. AI can make mistakes; review important writing.
 
 ### At a glance
+
+**Desktop redesign (2.0.0 development build):** Keep the draft in the center and review suggested edits alongside it. The app keeps its Just Type It name, transparent notebook icon, free offline tools, and optional local AI. No subscription, Grammarly account, or connection to Grammarly is required. The latest published downloads below are still 1.9.
+
+Start with **How to use** in Mac Settings or the Windows editor's Help menu. You can set [English or Spanish for the main interface](docs/INTERFACE-LANGUAGE.md) separately from your proofreading languages. Some advanced screens still use English.
+
+**Choose your look:** open **Settings → General → Appearance** on Mac or **Settings → Appearance** in the Windows editor. Choose **Light** or **Dark** for the green writing workspace, **SR Mode Light** for red and blue on pale blue-white, or **SR Mode Dark** for red and yellow on black. **System** follows your device. The choice is saved on that computer.
 
 | | What you get |
 |---|---|
@@ -45,14 +52,16 @@ The email is almost right. The idea is there. One sentence is doing cartwheels.
 | **Language defaults** | English and Spanish enabled together; **27 selectable language entries**, including two Portuguese variants |
 | **Offline tools** | Grammar rules, system spelling where available, and **10 text-formatting tools** |
 | **Local AI** | Apple Intelligence on Mac; an optional installed Ollama model on Windows |
-| **Design** | Supplied notebook-and-keyboard artwork, navy surfaces, violet/cyan accents, and adaptive Mac light/dark styling |
+| **Design in current source** | Transparent notebook-and-keyboard icon, a quiet writing canvas, green action controls, and a separate suggestion column on Mac and Windows |
 | **Accounts and subscriptions** | No Just Type It account or app subscription required; local-AI hardware/model requirements still apply |
 
 **Explore:** [Detailed features](#the-full-writing-toolkit) · [All writing actions](#all-33-writing-actions) · [Languages](#languages-with-the-details-that-matter) · [Mac vs Windows](#mac-and-windows-what-is-shared) · [Setup](#get-it-running) · [Troubleshooting](#when-the-underlines-dont-show-up) · [Privacy](#privacy-without-the-tiny-font-surprise) · [Test evidence](#the-does-it-actually-work-corner)
 
 ## A little tour
 
-These are screenshots of the native Mac interface with **synthetic demo text**, not mockups or screenshots of private documents. The rewrite screen includes actual local-AI output.
+![Development build: a draft in the center and two actionable correction cards on the right](docs/screenshots/desktop-2-light.png)
+
+The screenshot above is from the redesigned native Mac editor. Compare [Dark](docs/screenshots/desktop-2-dark.png), [SR Mode Light](docs/screenshots/desktop-2-sr-light.png), and [SR Mode Dark](docs/screenshots/desktop-2-sr-dark.png). The earlier screenshots below show **version 1.9** with synthetic demo text; its rewrite screen includes actual local-AI output. See the [desktop option comparison](docs/DESKTOP-COMPARISON.md) for the baseline used for the redesign.
 
 ### Your writing, with a friendly second pair of eyes
 ![Just Type It writing workspace, branded sidebar and review panel](docs/screenshots/workspace-dark.png)
@@ -144,7 +153,7 @@ The live checker reads the **focused, supported editing field** through the oper
 - **Optional style feedback:** clarity, wordiness, passive voice, hedging, engagement, inclusive language, and English spelling consistency. Many style checks are English-specific, not multilingual guarantees.
 - **Reviewable explanations:** see the original wording, proposed fix, and reason. Accept a fix, dismiss it, or add a spelling term to your personal dictionary.
 - **Conservative autocorrect:** a small English typo list can correct obvious mistakes after keyboard idle time. Ambiguous real words are left for review; autocorrect can be disabled.
-- **Pause and exclusions:** both platforms let you pause checking globally or turn cross-app checking off. **Mac also offers Pause in [app]** for a selected app. Windows has no user-facing per-app exclusion control; pause globally before writing sensitive text. Secure controls and built-in excluded applications are not treated as drafts.
+- **Pause and exclusions:** both platforms let you pause checking globally or turn cross-app checking off. In the redesigned Mac and Windows apps, settings also let you exclude individual apps. Published Windows 1.9 has only the global control. Secure controls and built-in excluded applications are not treated as drafts.
 
 Suggestions are organized into **Correctness, Clarity, Engagement, and Delivery**. A suggestion count or writing score describes the checks that ran—it is not a certificate that a message is correct, safe, or ready to send.
 
@@ -258,14 +267,14 @@ The menu contains **27 entries, counting the two Portuguese variants separately*
 |---|---|---|
 | Native technology | Swift / SwiftUI / AppKit | C# / .NET 10 / Windows Forms / UI Automation |
 | Automatic checking in supported apps | Accessibility-based live checker | UI Automation-based live checker |
-| Pause checking | Global pause and per-app pause | Global pause; no user-facing per-app exclusion control |
+| Pause checking | Global and per-app pause | Global pause; redesigned builds also offer an app block list |
 | Quick grammar rules | Mac rules and system spelling/grammar | Shared exported rules and Windows system spelling |
 | Local AI proofreading and writing actions | Apple Intelligence, when available | Optional installed Ollama service and model |
 | Seven customizable actions / 33-action collection | Yes | Yes |
 | Ten text tools, word target, text size, report export, focus view | Yes | Yes |
 | Dictionary / terminology | Personal dictionary; editable style guide and brand voice controls | Personal dictionary; not the same settings interface as Mac |
 | Main editing workflow | Multi-document library | Persisted draft with file open/save |
-| Appearance | Logo-inspired adaptive light/dark palette | Logo-inspired navy main editor/rewrite; native dialogs remain system-controlled |
+| Appearance in redesigned builds | System, Light, Dark, SR Mode Light, SR Mode Dark | Same five choices; Windows high contrast takes precedence |
 | Extra workspaces | Tone, Scores, AI Write, Agents, Integrity | Not full parity with these Mac panels |
 
 ### Mac-only extra workspaces
@@ -326,7 +335,16 @@ dotnet build windows/JustTypeIt/JustTypeIt.csproj -c Release
 dotnet publish windows/JustTypeIt/JustTypeIt.csproj -c Release -r win-x64 --self-contained true -o windows/dist/JustTypeIt
 ```
 
-No auto-update system is promised. Rebuild the Mac app or install/extract the newer Windows release when you want to update. See [Making changes](docs/MAKING-CHANGES.md) for the source layout, rule export, and publishing workflow.
+### Weekly application updates
+
+**Version 1.9 cannot update itself.** A one-time upgrade to an updater-enabled build is required. From then on the app checks for newer stable releases roughly every seven days while running, or catches up when reopened. Checking an update never sends your document. An eligible update is downloaded and verified before installation; editing is not interrupted for a scheduled restart.
+
+| Platform | When a verified update installs | Control and prerequisites |
+|---|---|---|
+| macOS | On normal quit after staging | Menu bar → **Weekly App Updates**. Requires an available signed Mac feed and archive. See [Mac updates](docs/MAC-UPDATES.md). |
+| Windows | On the next app startup after staging | Tray → **Install weekly updates**. Requires a registered, non-elevated per-user Setup installation with the publisher's key. Portable ZIPs update manually. See [Windows updates](windows/UPDATES.md). |
+
+The updater is free. A working client alone does not publish a release: until the publisher signs and publishes a newer package, the installed version stays in place. See [Making changes](docs/MAKING-CHANGES.md) for the build workflow.
 
 ### What “where you type” can—and cannot—mean
 
@@ -338,7 +356,7 @@ Excel support depends on the text exposed **while a cell is being edited**; the 
 
 | What you see | What to check |
 |---|---|
-| Nothing happens anywhere | Open Just Type It and enable **Check in All Apps**. Quitting the app stops checking. Check the global pause on either platform and per-app pause on Mac only. Windows has no user-facing per-app exclusion control. |
+| Nothing happens anywhere | Open Just Type It and enable **Check in All Apps**. Check the global pause and any per-app exclusions. On published Windows 1.9, only the global pause is available. |
 | Mac says permission is needed | Enable the installed Just Type It app under **System Settings → Privacy & Security → Accessibility**. Return to an ordinary editable text field. |
 | Mac shows a protected/unsupported field | Check the menu-bar field status. Password controls, URL bars, and some custom/canvas editors are intentionally unavailable. Do not remove security protections to force a connection. |
 | Rules work, but AI does not | On Mac, check Apple Intelligence eligibility, enablement, and model readiness. On Windows, check that local Ollama is running with a downloaded compatible model. Current source blocks cloud/remote models and unverifiable local metadata; rules still work without AI. |
@@ -380,7 +398,7 @@ dotnet test windows/JustTypeIt.Tests/JustTypeIt.Tests.csproj -c Release
 
 Real-model checks are separate: `--self-test --release-19-ai`. They need a ready local model and check specific samples; they do not prove arbitrary language accuracy.
 
-**Post-1.9 privacy regression checks:** the current source passes **167 engine tests**, including 30 added cases for cloud/remote model rejection, mixed local/cloud lists, per-request metadata changes, unavailable/malformed metadata, HTTP redirects, and non-local endpoints. Fake-server checks verify that blocked models receive no writing and offline grammar tools still work. These are transport/security checks, not real-model language evaluation; the version 1.9 evidence below remains historical.
+**Post-1.9 privacy regression checks:** the privacy-fix build passed **167 engine tests**, including 30 added cases for cloud/remote model rejection, mixed local/cloud lists, per-request metadata changes, unavailable/malformed metadata, HTTP redirects, and non-local endpoints. Fake-server checks verify that blocked models receive no writing and offline grammar tools still work. These are transport/security checks, not real-model language evaluation; the version 1.9 evidence below remains historical.
 
 ### Recorded version 1.9 evidence—not a universal accuracy score
 

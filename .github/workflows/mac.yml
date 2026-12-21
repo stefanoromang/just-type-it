@@ -8,13 +8,18 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
       - name: Build
-        run: swift build -c release
+        run: ./build-app.sh --build-only
+      - name: Verify signed Mac update fixture and rollback
+        run: zsh scripts/test-mac-updates.sh
       - name: Grammar tests (English + Spanish recall and clean-writing false alarms)
         run: |
           .build/release/JustTypeIt --self-test --errors Tests/error-corpus.txt --corpus Tests/clean-corpus.txt
@@ -26,6 +31,12 @@ jobs:
         run: .build/release/JustTypeIt --self-test --upgrade-22
       - name: Editor acceptance safety
         run: .build/release/JustTypeIt --self-test --editor-logic
+      - name: Desktop settings, activity and sentence grouping
+        run: |
+          .build/release/JustTypeIt --self-test --interface-language
+          .build/release/JustTypeIt --self-test --writing-activity
+          swiftc Sources/JustTypeIt/{TextUtil,SentenceGrouping}.swift Tests/JustTypeItTests/SentenceGroupingTests.swift -o "$RUNNER_TEMP/sentence-grouping"
+          "$RUNNER_TEMP/sentence-grouping"
       - name: Twenty release 1.9 feature checks
         run: .build/release/JustTypeIt --self-test --release-19
       - name: Shared rules are up to date for Windows

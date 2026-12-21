@@ -31,8 +31,11 @@ enum SidePanel: String, CaseIterable, Identifiable {
 }
 
 struct MainView: View {
+    private var ui: InterfaceLanguage { store.prefs.interfaceLanguage }
     @ObservedObject var model: EditorModel
     @ObservedObject var store: Store
+    @ObservedObject private var theme = WritingTheme.shared
+    private var appearance: WritingAppearance { theme.mode }
     @VState private var panel: SidePanel = .suggestions
     @VState private var showGoals = false
     @VState private var showSendCheck = false
@@ -40,6 +43,7 @@ struct MainView: View {
     @VState private var rewriteSource: (text: String, full: String, range: NSRange)?
     @VState private var showRewrite = false
     @VState private var wordTarget = false
+    @VState private var showActivity = false
     @VState private var columnVisibility: NavigationSplitViewVisibility = .all
 
     var body: some View {
@@ -51,8 +55,9 @@ struct MainView: View {
                 if !model.focusMode { rightPanel.frame(minWidth: 350, idealWidth: 390, maxWidth: 460) }
             }
         }
-        .tint(Brand.violet)
-        .background(Brand.canvas)
+        .tint(appearance.actionText)
+        .foregroundColor(appearance.ink)
+        .background(appearance.canvas)
         .onChange(of: model.focusMode) { _, enabled in columnVisibility = enabled ? .detailOnly : .all }
         .onAppear {
             if model.docID == nil, let d = store.documents.sorted(by: { $0.modified > $1.modified }).first { model.load(d) }
@@ -64,9 +69,17 @@ struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openDocument)) { _ in openFile() }
         .onReceive(NotificationCenter.default.publisher(for: .exportDocument)) { _ in exportFile() }
         .onReceive(NotificationCenter.default.publisher(for: .toggleFocusWriting)) { _ in model.focusMode.toggle() }
-        .onChange(of: store.prefs.correctnessOnly) { _, _ in model.recheck(immediate: true) }
-        .onChange(of: store.prefs.aiChecks) { _, _ in model.recheck(immediate: true) }
+        .onChange(of: [store.prefs.correctnessOnly, store.prefs.aiChecks, store.prefs.checkPassive,
+                       store.prefs.checkHedging, store.prefs.checkInclusive, store.prefs.checkConsistency]) { _, _ in model.recheck(immediate: true) }
+        .onChange(of: store.prefs.languages) { _, _ in model.recheck(immediate: true) }
+        .onChange(of: store.prefs.dialect) { _, _ in model.recheck(immediate: true) }
+        .onChange(of: store.prefs.dictionary) { _, _ in model.recheck(immediate: true) }
         .sheet(isPresented: $showGoals) { GoalsSheet(model: model) }
+        .alert("Writing activity / Actividad de escritura", isPresented: $showActivity) {
+            Button("OK") {}
+        } message: {
+            Text("App-tool edits / Cambios con herramientas: \(model.activity.toolEdits)\nOther edits / Otros cambios: \(model.activity.otherEdits)\n\nCounts for this session only. They do not identify the author. / Solo se cuentan los cambios de esta sesión. No identifican al autor.")
+        }
         .sheet(isPresented: $wordTarget) {
             VStack(alignment: .leading, spacing: 16) {
                 Label("A little writing goal", systemImage: "target").font(.title3.bold())
@@ -100,42 +113,44 @@ struct MainView: View {
             HStack(spacing: 10) {
                 BrandMark(size: 42)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Just Type It").font(.headline)
-                    Text("Your voice. A little brighter.").font(.caption2).foregroundStyle(.secondary)
+                    Text("Just Type It").font(.headline).foregroundStyle(appearance.sidebarInk)
+                    Text(ui.text("Your voice. A little brighter.")).font(.caption2).foregroundStyle(appearance.sidebarInk.opacity(0.8))
                 }
                 Spacer(minLength: 0)
-            }.padding(16).background(Brand.panel)
-            Rectangle().fill(Brand.glow).frame(height: 2).opacity(0.7)
+            }.padding(16).background(appearance.panel)
+            Divider()
+            Button { newDoc() } label: {
+                Label(ui.text("New document"), systemImage: "square.and.pencil").frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent).tint(appearance.action).controlSize(.large).padding(12)
             List(selection: Binding(get: { model.docID }, set: { id in
                 if let id, let d = store.documents.first(where: { $0.id == id }) { model.load(d) }
             })) {
-                Section("Documents") {
+                Section(ui.text("Documents")) {
                     ForEach(filteredDocs) { d in
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(d.displayTitle).lineLimit(1)
-                            Text("\(TextUtil.wordCount(d.text)) words · \(d.modified.formatted(.relative(presentation: .named)))")
+                            Text("\(TextUtil.wordCount(d.text)) \(ui.text("words")) · \(d.modified.formatted(.relative(presentation: .named).locale(Locale(identifier: ui.rawValue))))")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        .tag(d.id)
+                        .padding(.vertical, 4).tag(d.id)
                         .contextMenu {
-                            Button("Duplicate") { var c = d; c.id = UUID(); c.title = d.displayTitle + " copy"; store.documents.insert(c, at: 0) }
-                            Button("Delete", role: .destructive) { delete(d) }
+                            Button(ui.text("Duplicate")) { var c = d; c.id = UUID(); c.title = d.displayTitle + " copy"; store.documents.insert(c, at: 0) }
+                            Button(ui.text("Delete"), role: .destructive) { delete(d) }
                         }
                     }
                 }
             }
             .scrollContentBackground(.hidden)
-            .searchable(text: $search, placement: .sidebar, prompt: "Search documents")
+            .searchable(text: $search, placement: .sidebar, prompt: Text(ui.text("Search documents")))
             Divider()
             HStack {
-                Button { newDoc() } label: { Label("New", systemImage: "plus") }
-                Button { openFile() } label: { Label("Open", systemImage: "folder") }
+                Button { openFile() } label: { Label(ui.text("Open file…"), systemImage: "folder") }
                 Spacer()
-                SettingsLink { Image(systemName: "gearshape") }.help("Settings")
+                SettingsLink { Image(systemName: "gearshape") }.accessibilityLabel(ui.text("Settings")).help(ui.text("Settings"))
             }
             .buttonStyle(.borderless).padding(12)
         }
-        .background(Brand.canvas)
+        .background(appearance.canvas)
     }
 
     private var filteredDocs: [Document] {
@@ -148,22 +163,11 @@ struct MainView: View {
 
     private var editor: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                if model.focusMode {
-                    Button { model.focusMode = false } label: { Label("Exit focus", systemImage: "sidebar.left") }.keyboardShortcut(.escape, modifiers: [])
-                }
-                TextField("Title", text: Binding(get: {
-                    store.documents.first { $0.id == model.docID }?.title ?? ""
-                }, set: { v in
-                    if let i = store.documents.firstIndex(where: { $0.id == model.docID }) { store.documents[i].title = v }
-                }), prompt: Text("Untitled document"))
-                .textFieldStyle(.plain).font(.title2.weight(.semibold))
-                Spacer()
-                Button { exportFile() } label: { Image(systemName: "square.and.arrow.up") }.help("Export").accessibilityLabel("Export document")
-            }
             HStack(spacing: 10) {
-                Button { showGoals = true } label: { Label("Goals", systemImage: "target") }
+                if model.focusMode {
+                    Button { model.focusMode = false } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }.accessibilityLabel("Exit focus").help("Exit focus").keyboardShortcut(.escape, modifiers: [])
+                }
+                Button { showGoals = true } label: { Label(ui.text("Goals"), systemImage: "target") }
                     .help("Set intent, audience, formality and domain")
                 Button {
                     let full = model.text
@@ -171,27 +175,27 @@ struct MainView: View {
                     let range = selection.length > 0 ? selection : NSRange(location: 0, length: (full as NSString).length)
                     rewriteSource = (TextUtil.substring(full, range), full, range)
                     showRewrite = true
-                } label: { Label("Rewrite", systemImage: "wand.and.stars") }
-                    .accessibilityLabel("Rewrite or translate selected text")
+                } label: { Label(ui.text("Rewrite"), systemImage: "wand.and.stars") }
+                    .accessibilityLabel(ui.text("Rewrite or translate selected text"))
                     .help("Rewrite or translate selected text with your seven Quick Actions")
                     .disabled(model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                LanguageMenu(store: store) { model.recheck(immediate: true) }
-                    .lineLimit(1)
                 Spacer(minLength: 0)
                 Menu {
-                    Section("Selection—or whole document") {
-                        ForEach(WritingTool.allCases) { tool in Button(tool.label) { model.applyWritingTool(tool) } }
+                    Section(ui.text("Selection—or whole document")) {
+                        ForEach(WritingTool.allCases) { tool in Button(ui.text(tool.label)) { model.applyWritingTool(tool) } }
                     }
                     Divider()
-                    Button(model.focusMode ? "Exit focus view" : "Focus writing view") { model.focusMode.toggle() }
-                    Button("Word target…") { wordTarget = true }
-                    Menu("Text size") {
+                    Button(ui.text(model.focusMode ? "Exit focus view" : "Focus writing view")) { model.focusMode.toggle() }
+                    Button(ui.text("Word target…")) { wordTarget = true }
+                    Button("Writing activity / Actividad de escritura…") { showActivity = true }
+                    Menu(ui.text("Text size")) {
                         ForEach([12.0, 14, 16, 18, 20, 24, 28], id: \.self) { size in
                             Button("\(Int(size)) pt\(store.prefs.editorFontSize == size ? " ✓" : "")") { store.prefs.editorFontSize = size }
                         }
                     }
-                    Button("Export suggestion report…") { exportReport() }
-                } label: { Image(systemName: "textformat.abc") }.help("Offline text tools and editor options").accessibilityLabel("Writing tools")
+                    Button(ui.text("Export suggestion report…")) { exportReport() }
+                } label: { Image(systemName: "ellipsis.circle") }.help("Offline text tools and editor options").accessibilityLabel("Writing tools")
+                Button { exportFile() } label: { Image(systemName: "square.and.arrow.up") }.help("Export document").accessibilityLabel("Export document")
                 Button { showSendCheck = true } label: { Image(systemName: "paperplane") }
                     .accessibilityLabel("Ready to send?")
                     .help("Final check before you send: mistakes, attachments, tone")
@@ -204,55 +208,64 @@ struct MainView: View {
                                           showSendCheck = false
                                       })
                     }
-            }.controlSize(.small)
-            }
-            .padding(.horizontal, 24).padding(.vertical, 12)
-            .background(Brand.panel)
-            Rectangle().fill(Brand.glow).frame(height: 1).opacity(0.55)
+            }.buttonStyle(.borderless)
+            .padding(.horizontal, 24).frame(height: 48)
+            .background(appearance.panel)
+            Divider()
+            TextField("Document title", text: Binding(get: {
+                store.documents.first { $0.id == model.docID }?.title ?? ""
+            }, set: { v in
+                if let i = store.documents.firstIndex(where: { $0.id == model.docID }) { store.documents[i].title = v }
+            }), prompt: Text(ui.text("Untitled document")))
+            .textFieldStyle(.plain).font(.system(size: 28, weight: .semibold))
+            .padding(.horizontal, 41).padding(.top, 36)
             TextEditorView(model: model)
             Divider()
-            HStack(spacing: 16) {
-                Text("\(model.metrics.words) words").monospacedDigit()
+            HStack(spacing: 12) {
+                Text("\(model.metrics.words) \(ui.text("words"))").monospacedDigit()
                 if store.prefs.wordTarget > 0 {
                     Button { wordTarget = true } label: {
-                        HStack(spacing: 5) { ProgressView(value: WritingProgress.fraction(words: model.metrics.words, target: store.prefs.wordTarget)).frame(width: 55); Text("/ \(store.prefs.wordTarget)") }
+                        HStack(spacing: 5) { ProgressView(value: WritingProgress.fraction(words: model.metrics.words, target: store.prefs.wordTarget)).frame(width: 28); Text("/ \(store.prefs.wordTarget)") }
                     }.buttonStyle(.plain).help("Change word target")
                 }
-                Text("\(model.metrics.characters) characters").monospacedDigit()
-                Text("\(max(1, Int(model.metrics.readingTime.rounded(.up)))) min read")
+                Menu {
+                    Text("\(model.metrics.characters) characters")
+                    Text("\(max(1, Int(model.metrics.readingTime.rounded(.up)))) min read")
+                    Button("Word target…") { wordTarget = true }
+                } label: { Image(systemName: "chart.bar") }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Document statistics").help("Characters, reading time and word target")
                 Spacer()
-                if !model.status.isEmpty {
-                    Text(model.status).lineLimit(1).help(model.status)
-                    Button { model.status = "" } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain).accessibilityLabel("Dismiss status")
+                LanguageMenu(store: store).menuStyle(.borderlessButton).lineLimit(1)
+            }.font(.callout).padding(.horizontal, 16).frame(height: 36).background(appearance.panel)
+            if !model.status.isEmpty || model.aiChecking || !AIEngine.available {
+                HStack {
+                    if !model.status.isEmpty {
+                        Text(ui.text(model.status)).lineLimit(1).help(ui.text(model.status))
+                        Button { model.status = "" } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain).accessibilityLabel("Dismiss status")
+                    }
+                    if model.aiChecking {
+                        ProgressView().controlSize(.small)
+                        Text(ui.text("AI is reviewing…"))
+                    } else if !AIEngine.available {
+                        Text(ui.text(AIEngine.unavailableReason)).lineLimit(1).help(ui.text(AIEngine.unavailableReason))
+                    }
                 }
-                if model.aiChecking {
-                    ProgressView().controlSize(.small)
-                    Text("AI is reviewing…")
-                } else if !AIEngine.available {
-                    Text(AIEngine.unavailableReason).lineLimit(1).help(AIEngine.unavailableReason)
-                }
+                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.vertical, 8)
             }
-            .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.vertical, 9).background(Brand.panel)
         }
-        .background(Brand.paper)
+        .background(appearance.paper)
     }
 
     // MARK: Right panel
 
     private var rightPanel: some View {
         VStack(spacing: 0) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 124))], spacing: 4) {
-                ForEach(SidePanel.allCases) { p in
-                    Button { panel = p } label: {
-                        Label(p.label, systemImage: p.icon).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(panel == p ? Brand.violet.opacity(0.15) : .clear))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(panel == p ? Brand.violet.opacity(0.3) : .clear))
-                        .foregroundStyle(panel == p ? Brand.violet : .secondary)
-                    }.buttonStyle(.plain).accessibilityAddTraits(panel == p ? [.isSelected] : [])
-                }
-            }
-            .padding(8)
+            HStack(spacing: 8) {
+                Text(ui.text("Writing assistant")).font(.headline).foregroundColor(appearance.isSR ? appearance.secondaryAccent : nil)
+                Spacer()
+                Picker(ui.text("Assistant panel"), selection: $panel) {
+                    ForEach(SidePanel.allCases) { p in Label(ui.text(p.label), systemImage: p.icon).tag(p) }
+                }.labelsHidden().fixedSize()
+            }.padding(.horizontal, 16).frame(height: 48).background(appearance.panel)
             Divider()
             Group {
                 switch panel {
@@ -266,7 +279,7 @@ struct MainView: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .background(Brand.canvas)
+        .background(appearance.canvas)
     }
 
     // MARK: Files

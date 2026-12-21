@@ -14,13 +14,13 @@ This folder contains everything needed to change, build, test and publish Just T
 | `Tests/` | Shared test sentences (64 errors, clean writing) |
 | `scripts/` | Icon, signing and test scripts |
 | `build-app.sh` | Builds and installs the Mac app to `~/Applications` |
-| `install-mac.sh`, `install-windows.ps1` | The one-line installers people use |
+| `install-mac.sh`, `install-windows.ps1` | Mac source installer and Windows instructions for a verified per-user Setup install |
 | `.github/workflows/` | Automatic Mac and Windows builds, tests and Windows installer on GitHub |
 
 ## Change and install the Mac app
 
 ```bash
-cd ~/Documents/"Stefano Roman Gunness - Just Type It"
+cd ~/Documents/"MyLocal AI/Just Type It"
 ./build-app.sh                       # builds, signs and installs ~/Applications/Just Type It.app
 open ~/Applications/"Just Type It.app"
 ```
@@ -32,7 +32,7 @@ Needs Apple's Command Line Tools (`xcode-select --install`). Xcode isn't require
 ```bash
 swift build -c release
 .build/release/JustTypeIt --self-test --errors Tests/error-corpus.txt --corpus Tests/clean-corpus.txt
-.build/release/JustTypeIt --self-test --rewrite      # all 17 rewrite styles (Apple Intelligence)
+.build/release/JustTypeIt --self-test --rewrite      # rewrite styles (requires Apple Intelligence)
 zsh scripts/test-outlook-compatibility.sh
 swift scripts/live-test-mac.swift                    # types into TextEdit: autocorrect, underlines, badge
 swift scripts/live-test-rewrite-mac.swift            # highlight → ⌃⌥R → rewrite → Replace
@@ -40,6 +40,8 @@ cd windows && ~/.dotnet/dotnet test JustTypeIt.Tests/JustTypeIt.Tests.csproj
 ```
 
 The live tests need Accessibility permission for the terminal running them.
+
+On Windows, run `JustTypeIt.exe --selftest "C:\path\to\new-report.txt"` to exercise the actual WinForms controls using a temporary draft and preferences. Choose a **new** report path. The workflow adds `--live-desktop` only on a disposable GitHub-hosted Windows runner for the Notepad/clipboard checks. A successful native run must exit zero **and** finish its report with `PASS  ALL PASS`. The `.NET` engine tests alone do not establish that the Windows interface works.
 
 ## If you change grammar rules
 
@@ -59,7 +61,7 @@ The Mac build on GitHub fails if you forget, so the two apps never drift apart.
    git add -A && git commit -m "Describe the change" && git push
    ```
    GitHub builds and tests both apps (including a live test on a real Windows machine).
-3. Create a release, for example: `gh release create v1.4 --title "Just Type It 1.4" --notes "What changed"`. GitHub attaches the Windows installer and portable zip automatically. The Mac install command always builds the latest code.
+3. Follow the [Windows publisher checklist](../windows/UPDATES.md) and the [Mac signing and appcast procedure](MAC-UPDATES.md). New releases need a matching `vMAJOR.MINOR.PATCH` tag, verified packages, and the configured publisher credentials. A source push does not publish an update.
 
 ## Generated files (safe to delete)
 

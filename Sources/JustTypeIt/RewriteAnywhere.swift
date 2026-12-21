@@ -280,9 +280,13 @@ final class RewriteAnywhere {
     // MARK: Floating button next to a selection
 
     private func watchSelection() {
-        guard Store.shared.prefs.rewriteButton, AXIsProcessTrusted(), panel?.isVisible != true,
-              let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier != Bundle.main.bundleIdentifier,
-              !Everywhere.defaultExcluded.contains(app.bundleIdentifier ?? "") else { button.orderOut(nil); return }
+        let prefs = Store.shared.prefs
+        guard prefs.checkEverywhere, (Everywhere.shared.pausedUntil ?? .distantPast) <= Date(),
+              AXIsProcessTrusted(), panel?.isVisible != true, let app = NSWorkspace.shared.frontmostApplication,
+              let bundle = app.bundleIdentifier, bundle != Bundle.main.bundleIdentifier,
+              !Everywhere.defaultExcluded.contains(bundle), !prefs.excludedApps.contains(bundle) else { button.orderOut(nil); return }
+        let reply = prefs.offerEmailReply && Everywhere.emailApps.contains(bundle)
+        guard prefs.rewriteButton || reply else { button.orderOut(nil); return }
         let ax = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(ax, 0.2)
         guard let el = FocusedEditor.resolve(app: ax, pid: app.processIdentifier, bundleID: app.bundleIdentifier ?? ""),
@@ -293,7 +297,7 @@ final class RewriteAnywhere {
         }
         guard let rect = selectionRect(el, range) else { button.orderOut(nil); return }
         if sel != lastSelection { lastSelection = sel }
-        button.show(near: rect) { [weak self] in self?.run() }
+        button.show(near: rect, reply: reply) { [weak self] in self?.run() }
     }
 
     private func selectionRect(_ el: AXUIElement, _ range: NSRange) -> NSRect? {
@@ -331,11 +335,11 @@ final class RewriteAnywhere {
                 return
             }
             source = (app, element, range, text, snapshot)
-            show(text)
+            show(text, emailReply: Store.shared.prefs.offerEmailReply && Everywhere.emailApps.contains(app.bundleIdentifier ?? ""))
         }
     }
 
-    private func show(_ text: String) {
+    private func show(_ text: String, emailReply: Bool) {
         panel?.close()
         let view = RewritePanelView(original: text, aiAvailable: AIEngine.available,
                                     replace: { [weak self] new in self?.replace(with: new) },
@@ -343,7 +347,7 @@ final class RewriteAnywhere {
                                         NSPasteboard.general.clearContents()
                                         NSPasteboard.general.setString(new, forType: .string)
                                     },
-                                    close: { [weak self] in self?.panel?.close() })
+                                    close: { [weak self] in self?.panel?.close() }, offerEmailReply: emailReply)
         let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 560),
                         styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .utilityWindow], backing: .buffered, defer: false)
         p.title = "Just Type It – Rewrite"
@@ -404,11 +408,13 @@ final class RewriteAnywhere {
 /// Small round button that floats next to selected text.
 final class SelectionButton: FloatingPanel {
     private var action: (() -> Void)?
+    private var showingReply: Bool?
 
-    func show(near rect: NSRect, action: @escaping () -> Void) {
+    func show(near rect: NSRect, reply: Bool, action: @escaping () -> Void) {
         self.action = action
-        if contentView == nil {
-            let v = FirstMouseHostingView(rootView: SelectionButtonView { [weak self] in self?.action?() })
+        if contentView == nil || showingReply != reply {
+            showingReply = reply
+            let v = FirstMouseHostingView(rootView: SelectionButtonView(reply: reply) { [weak self] in self?.action?() })
             v.frame = NSRect(x: 0, y: 0, width: 30, height: 30)
             contentView = v
         }
@@ -424,26 +430,33 @@ final class SelectionButton: FloatingPanel {
 }
 
 struct SelectionButtonView: View {
+    @ObservedObject private var theme = WritingTheme.shared
+    private var appearance: WritingAppearance { theme.mode }
+    let reply: Bool
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle().fill(LinearGradient(colors: [Color(red: 0.09, green: 0.72, blue: 0.53), Color(red: 0.05, green: 0.47, blue: 0.62)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: "wand.and.stars").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Circle().fill(LinearGradient(colors: appearance.isSR ? [appearance.action, appearance.action] : [Color(red: 0.09, green: 0.72, blue: 0.53), Color(red: 0.05, green: 0.47, blue: 0.62)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: reply ? "arrowshape.turn.up.left" : "wand.and.stars").font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance == .srDark ? Color.black : .white)
             }
             .shadow(radius: 2)
         }
         .buttonStyle(.plain)
-        .help("Rewrite with Just Type It (⌃⌥R)")
+        .help(reply ? "Open reply and rewrite options" : "Rewrite with Just Type It (⌃⌥R)")
     }
 }
 
 struct RewritePanelView: View {
+    @ObservedObject private var theme = WritingTheme.shared
+    private var appearance: WritingAppearance { theme.mode }
+    private var ui: InterfaceLanguage { store.prefs.interfaceLanguage }
     let original: String
     let aiAvailable: Bool
     let replace: (String) -> Void
     let copy: (String) -> Void
     let close: () -> Void
+    var offerEmailReply = false
 
     @VState private var mode: RewriteMode?
     @VState private var versions: [String] = []
@@ -464,22 +477,27 @@ struct RewritePanelView: View {
             HStack {
                 BrandMark(size: 42)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Rewrite your selection").font(.title3.weight(.semibold))
-                    Text("Choose a tone, shorten, or translate. You stay in control.").font(.caption).foregroundStyle(.secondary)
+                    Text(ui.text("Rewrite your selection")).font(.title3.weight(.semibold)).foregroundColor(appearance.isSR ? appearance.secondaryAccent : nil)
+                    Text(ui.text("Choose a tone, shorten, or translate. You stay in control.")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Customize…") { configuring = true }.disabled(working)
+                Button(ui.text("Customize…")) { configuring = true }.disabled(working)
             }
-            Rectangle().fill(Brand.glow).frame(height: 2).opacity(0.7)
+            Divider()
             DisclosureGroup(isExpanded: $showOriginal) {
                 ScrollView { Text(original).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: 90).padding(.top, 6)
             } label: { Text("Original · \(TextUtil.wordCount(original)) words").font(.caption.weight(.medium)).foregroundStyle(.secondary) }
             ScrollView {
+            if offerEmailReply {
+                Button(ui.text("Draft a reply to this selection")) { go(.reply) }
+                    .buttonStyle(BrandActionStyle(selected: mode == .reply))
+                    .disabled(working || !aiAvailable)
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 6) {
                 ForEach(Array((showMore ? RewriteMode.allCases : RewriteMode.normalized(store.prefs.quickActions)).enumerated()), id: \.offset) { _, m in
                     Button { go(m) } label: {
-                        Label(m.label, systemImage: m.icon).frame(maxWidth: .infinity, alignment: .leading)
+                        Label(ui.text(m.label), systemImage: m.icon).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(BrandActionStyle(selected: mode == m))
                     .disabled(working || (!aiAvailable && !m.worksOffline))
@@ -487,24 +505,24 @@ struct RewritePanelView: View {
             }
             }.frame(height: showMore ? 220 : 138)
             HStack {
-                Button(showMore ? "Fewer styles" : "More styles…") { showMore.toggle() }.buttonStyle(.link)
+                Button(ui.text(showMore ? "Fewer styles" : "More styles…")) { showMore.toggle() }.buttonStyle(.link)
                 Spacer()
                 if !aiAvailable { Text("Turn on Apple Intelligence for every style").font(.caption).foregroundStyle(.orange) }
             }
-            Toggle("Protect numbers, links and email addresses", isOn: $store.prefs.preserveDetails)
+            Toggle(ui.text("Protect numbers, links and email addresses"), isOn: $store.prefs.preserveDetails)
                 .font(.caption).disabled(working)
             HStack {
-                TextField("Or describe it: “make it sound like a thank-you note”", text: $custom)
+                TextField(ui.text("Describe your own rewrite"), text: $custom)
                     .textFieldStyle(.roundedBorder).onSubmit { if !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { go(.improve, custom: custom) } }
-                    .accessibilityLabel("Custom rewrite instruction")
-                Button("Rewrite") { go(.improve, custom: custom) }.disabled(custom.isEmpty || working || !aiAvailable)
+                    .accessibilityLabel(ui.text("Custom rewrite instruction"))
+                Button(ui.text("Rewrite")) { go(.improve, custom: custom) }.disabled(custom.isEmpty || working || !aiAvailable)
             }
             Divider()
             if working {
-                HStack { ProgressView().controlSize(.small); Text("Writing on your Mac…").foregroundStyle(.secondary) }
-                Button("Cancel generation") { rewriteTask?.cancel(); working = false; mode = nil }
+                HStack { ProgressView().controlSize(.small); Text(ui.text("Writing on your Mac…")).foregroundStyle(.secondary) }
+                Button(ui.text("Cancel generation")) { rewriteTask?.cancel(); working = false; mode = nil }
             } else if !versions.isEmpty {
-                HStack { Text("Suggested version").font(.headline); Spacer(); Text("Editable preview").font(.caption).foregroundStyle(.secondary) }
+                HStack { Text(ui.text("Suggested version")).font(.headline); Spacer(); Text(ui.text("Editable preview")).font(.caption).foregroundStyle(.secondary) }
                 if versions.count > 1 {
                     Picker("", selection: $selected) {
                         ForEach(versions.indices, id: \.self) { Text("Version \($0 + 1)").tag($0) }
@@ -514,18 +532,18 @@ struct RewritePanelView: View {
                 }
                 TextEditor(text: $edited).font(.callout).frame(minHeight: 100, maxHeight: 180)
                     .accessibilityLabel("Editable rewrite preview")
-                    .scrollContentBackground(.hidden).padding(8).background(Brand.paper)
+                    .scrollContentBackground(.hidden).padding(8).background(appearance.paper)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.edge))
-                DisclosureGroup("See changes") {
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(appearance.edge))
+                DisclosureGroup(ui.text("See changes")) {
                     ScrollView { DiffText(old: original, new: edited).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 80)
                 }.font(.caption)
                 HStack {
                     Text("\(TextUtil.wordCount(original)) → \(TextUtil.wordCount(edited)) words").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Try again") { if let mode { go(mode, custom: lastCustom, varied: true) } }
-                    Button(copied ? "Copied" : "Copy") { copy(edited); copied = true }
-                    Button("Replace") { replace(edited) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    Button(ui.text("Try again")) { if let mode { go(mode, custom: lastCustom, varied: true) } }
+                    Button(ui.text(copied ? "Copied" : "Copy")) { copy(edited); copied = true }
+                    Button(ui.text("Replace")) { replace(edited) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                         .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             } else if mode != nil {
@@ -537,8 +555,8 @@ struct RewritePanelView: View {
             Spacer(minLength: 0)
         }
         .padding(18)
-        .background(Brand.canvas)
-        .tint(Brand.violet)
+        .background(appearance.canvas).foregroundColor(appearance.ink)
+        .tint(appearance.actionText)
         .frame(minWidth: 560, minHeight: 480)
         .onExitCommand(perform: close)
         .onDisappear { rewriteTask?.cancel() }
@@ -565,12 +583,13 @@ struct RewritePanelView: View {
 }
 
 struct QuickActionsSettings: View {
+    private var ui: InterfaceLanguage { store.prefs.interfaceLanguage }
     @ObservedObject var store: Store
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Your seven Quick Actions").font(.headline)
+            Text(ui.text("Your seven Quick Actions")).font(.headline)
             Text("Choose what each button does. Changes are saved on this Mac.").foregroundStyle(.secondary)
             ForEach(0..<7, id: \.self) { slot in
                 Picker("Action \(slot + 1)", selection: Binding(get: {
@@ -580,13 +599,13 @@ struct QuickActionsSettings: View {
                     actions[slot] = value
                     store.prefs.quickActions = actions
                 })) {
-                    ForEach(RewriteMode.allCases) { Text($0.label).tag($0) }
+                    ForEach(RewriteMode.allCases) { Text(ui.text($0.label)).tag($0) }
                 }
             }
             HStack {
-                Button("Restore defaults") { store.prefs.quickActions = RewriteMode.primary }
+                Button(ui.text("Restore defaults")) { store.prefs.quickActions = RewriteMode.primary }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(ui.text("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width: 440)
     }

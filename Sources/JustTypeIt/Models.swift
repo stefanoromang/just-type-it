@@ -176,6 +176,7 @@ struct Snippet: Codable, Identifiable, Hashable {
 }
 
 struct Prefs: Codable {
+    var interfaceLanguage: InterfaceLanguage = .english
     var dialect: Dialect = .american
     /// Languages you write in (codes from Language.all). Each paragraph is checked in its own language.
     var languages: [String] = Language.defaults
@@ -205,6 +206,7 @@ struct Prefs: Codable {
     var preSendCheck = true
     var showTone = true
     var rewriteButton = true
+    var offerEmailReply = true
     var launchAtLogin = true
     var excludedApps: [String] = []
 
@@ -213,6 +215,7 @@ struct Prefs: Codable {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         let def = Prefs()
+        interfaceLanguage = (try? c.decode(InterfaceLanguage.self, forKey: .interfaceLanguage)) ?? .english
         dialect = (try? c.decode(Dialect.self, forKey: .dialect)) ?? def.dialect
         languages = ((try? c.decode([String].self, forKey: .languages)) ?? def.languages).filter { code in Language.all.contains { $0.code == code } }
         if languages.isEmpty { languages = def.languages }
@@ -240,6 +243,7 @@ struct Prefs: Codable {
         preSendCheck = (try? c.decode(Bool.self, forKey: .preSendCheck)) ?? def.preSendCheck
         showTone = (try? c.decode(Bool.self, forKey: .showTone)) ?? def.showTone
         rewriteButton = (try? c.decode(Bool.self, forKey: .rewriteButton)) ?? def.rewriteButton
+        offerEmailReply = (try? c.decode(Bool.self, forKey: .offerEmailReply)) ?? def.offerEmailReply
         launchAtLogin = (try? c.decode(Bool.self, forKey: .launchAtLogin)) ?? def.launchAtLogin
         excludedApps = (try? c.decode([String].self, forKey: .excludedApps)) ?? def.excludedApps
     }
