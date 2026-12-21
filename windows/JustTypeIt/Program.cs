@@ -8,7 +8,15 @@ namespace JustTypeIt;
 
 static class Program
 {
-    public static Icon AppIcon = SystemIcons.Application;
+    public static Icon AppIcon { get; } = LoadIcon();
+
+    static Icon LoadIcon()
+    {
+        using var stream = typeof(Program).Assembly.GetManifestResourceStream("JustTypeIt.AppIcon.ico");
+        if (stream == null) return SystemIcons.Application;
+        using var icon = new Icon(stream);
+        return (Icon)icon.Clone();
+    }
     static Mutex? single;
 
     [STAThread]
@@ -36,12 +44,6 @@ static class Program
         }
         if (WindowsUpdates.ApplyBeforeStartup(args.Contains("--background"))) return 0;
         ApplicationConfiguration.Initialize();
-        try
-        {
-            using var s = typeof(Program).Assembly.GetManifestResourceStream("JustTypeIt.AppIcon.ico");
-            if (s != null) AppIcon = new Icon(s);
-        }
-        catch { }
         using var app = new TrayApp(showWindow: !args.Contains("--background"));
         Application.Run(app);
         return 0;
