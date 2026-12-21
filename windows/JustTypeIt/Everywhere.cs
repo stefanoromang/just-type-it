@@ -17,6 +17,9 @@ public sealed class Everywhere : IDisposable
     readonly System.Windows.Forms.Timer timer = new() { Interval = 300 };
     readonly UnderlineOverlay overlay = new();
     readonly SuggestionBadge badge = new();
+    (InputHelper.SelectionSnapshot snapshot, Rectangle anchor, bool reply)? selectionOffer;
+    IntPtr offerWindow;
+    string offerProcess = "";
     readonly HashSet<string> dismissed = new();
     AutomationElement? element;
     string lastText = "";
@@ -39,6 +42,9 @@ public sealed class Everywhere : IDisposable
     DateTime aiRetryAfter;
     public bool AIWorking { get; private set; }
     public string CurrentApp { get; private set; } = "";
+    // Only names of apps with a supported writing field, for this session's pause menu.
+    readonly HashSet<string> observedApps = new(StringComparer.OrdinalIgnoreCase);
+    internal IEnumerable<string> ObservedApps => observedApps;
     public int IssueCount => issues.Count;
     public bool Running => timer.Enabled;
     public DateTime? PausedUntil { get; set; }
@@ -52,7 +58,16 @@ public sealed class Everywhere : IDisposable
     Everywhere()
     {
         timer.Tick += async (_, _) => await Tick();
-        badge.Clicked += () => ShowSummary();
+        badge.Clicked += async () =>
+        {
+            if (selectionOffer is not { } offer) { ShowSummary(); return; }
+            var p = Store.Shared.Prefs;
+            if (!Running || PausedUntil > DateTime.Now || p.PausedApps.Contains(offerProcess, StringComparer.OrdinalIgnoreCase) || !(offer.reply ? p.OfferEmailReply : p.ShowOnTextSelection) || GetForegroundWindow() != offerWindow) return;
+            var window = offerWindow;
+            if (!await Task.Run(() => InputHelper.MatchesSelection(offer.snapshot, window)) || !Running || GetForegroundWindow() != window || PausedUntil > DateTime.Now) return;
+            badge.Hide();
+            RewriteWindow.OpenFromOffer(offer.snapshot, window, offer.reply);
+        };
         overlay.MarkClicked += (i, p) => ShowCard(i, p);
     }
 
@@ -64,6 +79,7 @@ public sealed class Everywhere : IDisposable
     {
         aiCts?.Cancel(); lastAIText = ""; AIWorking = false; checkedText = null;
         overlay.Hide(); badge.Hide(); SummaryWindow.CloseOpen();
+        selectionOffer = null;
         marks.Clear(); measuredFor = "";
         if (issues.Count != 0) { issues = new(); Changed?.Invoke(); }
     }
@@ -87,14 +103,17 @@ public sealed class Everywhere : IDisposable
             try { proc = Process.GetProcessById((int)pid).ProcessName; } catch { HideAll(); return; }
             if (pid == Environment.ProcessId || Excluded.Contains(proc) || Store.Shared.Prefs.PausedApps.Contains(proc, StringComparer.OrdinalIgnoreCase))
             {
-                if (pid != Environment.ProcessId) HideAll();
+                if (pid != Environment.ProcessId) HideAll(); else if (selectionOffer != null) { badge.Hide(); selectionOffer = null; }
                 return;
             }
             // UI Automation can block; never call it on the UI thread.
-            var read = await Task.Run(() => ReadFocused((int)pid));
-            if (!Running || InputHelper.ForegroundProcessId() != pid) { HideAll(); return; }
+            bool watch = !RewriteWindow.IsPanelVisible;
+            var read = await Task.Run(() => ReadFocused((int)pid, proc, watch && prefs.ShowOnTextSelection, watch && prefs.OfferEmailReply));
+            if (!Running || GetForegroundWindow() != hwnd || PausedUntil > DateTime.Now) { HideAll(); return; }
             if (read == null) { element = null; HideAll(); return; }
-            var (el, text, bounds) = read.Value;
+            var (el, text, bounds, selection) = read.Value;
+            if (selectionOffer != null && selection == null) badge.Hide();
+            selectionOffer = selection;
             if (element == null || !Automation.Compare(el, element))
             {
                 element = el; elementPid = (int)pid; lastText = ""; checkedText = null; autocorrected.Clear(); dismissedCard();
@@ -102,6 +121,17 @@ public sealed class Everywhere : IDisposable
                 issues = new(); marks = new(); measuredFor = ""; overlay.Hide(); SummaryWindow.CloseOpen();
             }
             CurrentApp = FriendlyName(proc);
+            observedApps.Add(proc);
+            if (selection is { } offer && !RewriteWindow.IsPanelVisible)
+            {
+                // An active selection is a preview, not a typing event or a request to generate.
+                autocorrectCts?.Cancel(); aiCts?.Cancel(); lastAIText = "";
+                lastText = text; checkedText = null; overlay.Hide(); overlay.HideCard();
+                offerWindow = hwnd; offerProcess = proc;
+                badge.ShowSelection(offer.anchor, offer.reply);
+                return;
+            }
+            selectionOffer = null;
             if (text != lastText)
             {
                 bool grew = text.Length > lastText.Length;
@@ -141,7 +171,7 @@ public sealed class Everywhere : IDisposable
             overlay.Show(bounds, marks);
             badge.Show(bounds, issues.Count, issues.Any(i => i.Group == IssueGroup.Correctness) ? IssueGroup.Correctness : issues[0].Group, tone);
         }
-        catch { }
+        catch { HideAll(); }
         finally { busy = false; }
     }
 
@@ -178,7 +208,7 @@ public sealed class Everywhere : IDisposable
 
     void dismissedCard() => overlay.HideCard();
 
-    static string FriendlyName(string proc) => proc.ToLowerInvariant() switch
+    internal static string FriendlyName(string proc) => proc.ToLowerInvariant() switch
     {
         "outlook" or "olk" => "Outlook", "winword" => "Word", "ms-teams" or "teams" => "Teams", "chrome" => "Chrome", "msedge" => "Edge",
         "notepad" => "Notepad", "firefox" => "Firefox", "slack" => "Slack", "excel" => "Excel", "powerpnt" => "PowerPoint", _ => proc,
@@ -194,7 +224,7 @@ public sealed class Everywhere : IDisposable
     }
 
     /// Finds the focused, editable text control of the foreground app and reads its text.
-    static (AutomationElement el, string text, Rectangle bounds)? ReadFocused(int pid)
+    static (AutomationElement el, string text, Rectangle bounds, (InputHelper.SelectionSnapshot snapshot, Rectangle anchor, bool reply)? selection)? ReadFocused(int pid, string proc, bool showSelection, bool offerReply)
     {
         AutomationElement? f;
         try { f = AutomationElement.FocusedElement; } catch { return null; }
@@ -207,12 +237,17 @@ public sealed class Everywhere : IDisposable
             if (c.IsPassword) return null;
             var ct = c.ControlType;
             if (ct != ControlType.Edit && ct != ControlType.Document && ct != ControlType.Custom && ct != ControlType.Group && ct != ControlType.Pane) return null;
-            var name = (c.Name + " " + c.AutomationId + " " + c.HelpText).ToLowerInvariant();
-            if (ct == ControlType.Edit && IsProtectedField(name)) return null;
+            string label = ct == ControlType.Edit ? c.Name + " " + c.AutomationId + " " + c.HelpText : "";
+            if (ct == ControlType.Edit && IsProtectedField(label)) return null;
             if (f.TryGetCurrentPattern(ValuePattern.Pattern, out var vp) && ((ValuePattern)vp).Current.IsReadOnly) return null;
             string? text = null;
             if (f.TryGetCurrentPattern(TextPattern.Pattern, out var tp))
-                text = ((TextPattern)tp).DocumentRange.GetText(200_000);
+            {
+                var document = ((TextPattern)tp).DocumentRange;
+                // Document providers also expose inboxes and reading panes. Require evidence of editability before reading text.
+                if (vp == null && document.GetAttributeValue(TextPattern.IsReadOnlyAttribute) is not false) return null;
+                text = document.GetText(200_000);
+            }
             else if (vp != null)
                 text = ((ValuePattern)vp).Current.Value;
             if (string.IsNullOrEmpty(text) || TextUtil.WordCount(text) < 2) return null;
@@ -220,7 +255,18 @@ public sealed class Everywhere : IDisposable
             if (r.IsEmpty || r.Width < 20 || r.Height < 10) return null;
             var screen = Screen.FromRectangle(new Rectangle((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height)).WorkingArea;
             var bounds = Rectangle.Intersect(new Rectangle((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height), screen);
-            return bounds.IsEmpty ? null : (f, text.Replace("\r\n", "\n").Replace('\r', '\n'), bounds);
+            if (bounds.IsEmpty) return null;
+            (InputHelper.SelectionSnapshot, Rectangle, bool)? selection = null;
+            // A mail client's search box, subject or other short input isn't a message body.
+            bool draftBody = ct == ControlType.Document || (ct == ControlType.Edit && new[] { "body", "compose", "message text", "cuerpo", "redactar" }.Any(s => label.Contains(s, StringComparison.OrdinalIgnoreCase)));
+            var mode = RewriteModes.SelectionOffer(showSelection, offerReply, proc, draftBody);
+            if (mode != null && text.Length < 200_000 && InputHelper.CaptureSelection(f, text) is { } snapshot && TextUtil.WordCount(snapshot.Selected) >= 3)
+            {
+                var rsel = snapshot.Range.GetBoundingRectangles().LastOrDefault(r => !r.IsEmpty && r.Width > 0 && r.Height > 0 && r.IntersectsWith(c.BoundingRectangle));
+                var anchor = Rectangle.Intersect(bounds, new Rectangle((int)rsel.X, (int)rsel.Y, (int)rsel.Width, (int)rsel.Height));
+                if (anchor.Width > 0 && anchor.Height > 0) selection = (snapshot, anchor, mode == RewriteMode.Reply);
+            }
+            return (f, text.Replace("\r\n", "\n").Replace('\r', '\n'), bounds, selection);
         }
         catch { return null; }
     }
@@ -346,7 +392,7 @@ public sealed class Everywhere : IDisposable
         {
             if (!el.TryGetCurrentPattern(TextPattern.Pattern, out var tp)) return -1;
             var sel = ((TextPattern)tp).GetSelection();
-            if (sel.Length == 0) return -1;
+            if (sel.Length != 1 || sel[0].CompareEndpoints(TextPatternRangeEndpoint.Start, sel[0], TextPatternRangeEndpoint.End) != 0) return -1;
             var before = ((TextPattern)tp).DocumentRange.Clone();
             before.MoveEndpointByRange(TextPatternRangeEndpoint.End, sel[0], TextPatternRangeEndpoint.Start);
             return before.GetText(-1).Replace("\r\n", "\n").Replace('\r', '\n').Length;

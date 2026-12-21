@@ -23,6 +23,10 @@ public enum RewriteMode
 
 public static class RewriteModes
 {
+    public static RewriteMode? SelectionOffer(bool showSelection, bool offerReply, string process, bool draftBody) =>
+        offerReply && draftBody && process.ToLowerInvariant() is ("outlook" or "olk" or "thunderbird") ? RewriteMode.Reply :
+        showSelection ? RewriteMode.Improve : null;
+
     public static string Label(this RewriteMode m) => m switch
     {
         RewriteMode.Improve => "Improve it", RewriteMode.Professional => "More professional", RewriteMode.Casual => "More casual",

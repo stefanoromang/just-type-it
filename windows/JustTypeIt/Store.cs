@@ -7,17 +7,22 @@ namespace JustTypeIt;
 
 public sealed class Prefs
 {
+    public string InterfaceLanguage { get; set; } = "en";
+    public string Appearance { get; set; } = "System";
     public Dialect Dialect { get; set; } = Dialect.American;
     public List<string> Languages { get; set; } = new(JustTypeIt.Languages.Defaults);
     public List<RewriteMode> QuickActions { get; set; } = new(RewriteModes.Primary);
     public bool PreserveDetails { get; set; }
     public bool CorrectnessOnly { get; set; }
+    public bool GroupBySentence { get; set; }
     public int WordTarget { get; set; }
     public float EditorFontSize { get; set; } = 12;
     public Goals DefaultGoals { get; set; } = new();
     public List<string> Dictionary { get; set; } = new();
     public List<StyleRule> StyleRules { get; set; } = new();
     public bool CheckEverywhere { get; set; } = true;
+    public bool ShowOnTextSelection { get; set; } = true;
+    public bool OfferEmailReply { get; set; } = true;
     public bool AIEverywhere { get; set; } = true;
     public bool StartWithWindows { get; set; } = true;
     public bool Passive { get; set; } = true;
@@ -50,6 +55,8 @@ public sealed class Store
             Directory.CreateDirectory(Dir);
             var p = Path.Combine(Dir, "prefs.json");
             if (File.Exists(p)) Prefs = JsonSerializer.Deserialize<Prefs>(File.ReadAllText(p)) ?? new();
+            if (Prefs.Appearance is not ("System" or "Light" or "Dark")) Prefs.Appearance = "System";
+            Prefs.PausedApps ??= new();
             Prefs.Languages = (Prefs.Languages ?? new()).Where(code => Languages.All.Any(l => l.Code == code)).Distinct().ToList();
             if (Prefs.Languages.Count == 0) Prefs.Languages = new(Languages.Defaults);
             Prefs.QuickActions = RewriteModes.Normalize(Prefs.QuickActions).ToList();
@@ -76,13 +83,23 @@ public sealed class Store
 
     public void Save()
     {
+        try { FlushDraft(DraftText); } catch { }
         try
         {
             Directory.CreateDirectory(Dir);
             WriteAtomic(Path.Combine(Dir, "prefs.json"), JsonSerializer.Serialize(Prefs, Json));
-            if (savedDraft != DraftText) { WriteAtomic(Path.Combine(Dir, "draft.txt"), DraftText); savedDraft = DraftText; }
         }
         catch { }
+    }
+
+    // Explicit exit must report disk errors rather than throwing away a pending editor change.
+    internal void FlushDraft(string currentText)
+    {
+        DraftText = currentText;
+        if (savedDraft == currentText) return;
+        Directory.CreateDirectory(Dir);
+        WriteAtomic(Path.Combine(Dir, "draft.txt"), currentText);
+        savedDraft = currentText;
     }
 
     static void WriteAtomic(string path, string text)
@@ -125,7 +142,7 @@ static class LanguageMenu
         void Build()
         {
             var p = Store.Shared.Prefs;
-            root.Text = "Languages: " + Languages.Summary(p.Languages);
+            root.Text = InterfaceText.Get(p.InterfaceLanguage, "Writing languages") + ": " + Languages.Summary(p.Languages);
             root.DropDownItems.Clear();
             root.DropDownItems.Add(new ToolStripMenuItem("Checks each paragraph in its own language") { Enabled = false });
             root.DropDownItems.Add(new ToolStripSeparator());

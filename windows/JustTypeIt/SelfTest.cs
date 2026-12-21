@@ -31,15 +31,40 @@ static class SelfTest
             var restoredPrefs = System.Text.Json.JsonSerializer.Deserialize<Prefs>(System.Text.Json.JsonSerializer.Serialize(upgradePrefs));
             Record("Upgrade settings persist", restoredPrefs?.CorrectnessOnly == true && restoredPrefs.PreserveDetails && restoredPrefs.WordTarget == 500 && restoredPrefs.EditorFontSize == 18 && restoredPrefs.QuickActions[0] == RewriteMode.Agenda);
             var oldAI = Store.Shared.Prefs.AIEverywhere;
+            foreach (var (code, caption) in new[] { ("es", "Reemplazar"), ("en", "Replace") }) {
+                var saved = new Prefs { InterfaceLanguage = code, Languages = new() { "fr" } };
+                var loaded = System.Text.Json.JsonSerializer.Deserialize<Prefs>(System.Text.Json.JsonSerializer.Serialize(saved))!;
+                Record($"UI language {code} survives preference serialization independently of French checks", loaded.InterfaceLanguage == code && loaded.Languages.SequenceEqual(new[] { "fr" }) && InterfaceText.Get(loaded.InterfaceLanguage, "Replace") == caption);
+            }
             Store.Shared.Prefs.AIEverywhere = false;
             using (var ui = new MainWindow())
             {
+                Record("Loading the saved draft does not count as an edit", ui.TestActivity == (0L, 0L));
+                var originalLanguage = Store.Shared.Prefs.InterfaceLanguage;
+                var writingLanguages = Store.Shared.Prefs.Languages.ToArray();
+                var languageMenu = (ToolStripMenuItem)ui.MainMenuStrip!.Items.Find("InterfaceLanguage", true).Single();
+                var draft = ui.TestText;
+                try {
+                    foreach (var (code, title) in new[] { ("es", "R&eescribir…"), ("en", "&Rewrite…") }) {
+                        languageMenu.DropDownItems[code]!.PerformClick();
+                        var restored = System.Text.Json.JsonSerializer.Deserialize<Prefs>(File.ReadAllText(Path.Combine(Store.Dir, "prefs.json")))!;
+                        Record("Language selector updates actual rewrite caption and saved preference: " + code,
+                            ui.MainMenuStrip.Items["Rewrite"]!.Text == title && ui.TestText == draft && restored.InterfaceLanguage == code && restored.Languages.SequenceEqual(writingLanguages));
+                    }
+                } finally { languageMenu.DropDownItems[originalLanguage == "es" ? "es" : "en"]!.PerformClick(); }
                 ui.TestSetText("Their going to the store. He dont care.");
+                var afterInput = ui.TestActivity;
+                Record("Editor text input counts as other changes", afterInput.Tool == 0 && afterInput.Other > 0);
+                Record("Editor appearance changes preserve the draft and respect high contrast", ui.TestAppearance());
+                Record("Repainting the editor does not count as writing", ui.TestActivity == afterInput);
                 ui.TestSearch("He dont");
                 Record("Editor search filters visible suggestions", ui.TestVisibleCount == 1);
                 ui.TestFixCorrectness();
+                var afterFix = ui.TestActivity;
+                Record("A batch fix counts as tool changes only", afterFix.Tool > 0 && afterFix.Other == afterInput.Other);
                 Record("Fix correctness respects search", ui.TestText.Contains("He doesn't") && ui.TestText.Contains("Their going"));
                 ui.TestBatchUndo();
+                Record("Undo is an unattributed change", ui.TestActivity.Tool == afterFix.Tool && ui.TestActivity.Other > afterFix.Other);
                 Record("Batch correction supports undo", ui.TestText.Contains("He dont"));
                 ui.TestSearch(""); ui.TestNavigate();
                 ui.TestAIOnly(true);
@@ -49,6 +74,14 @@ static class SelfTest
                 ui.TestFontSize(18);
                 Record("Text size control preserves writing", ui.TestText.Replace("\r\n", "\n") == "one\ntwo");
                 Record("Focus view is wired", ui.TestToggleFocus());
+                var fixedCounts = ui.TestActivity;
+                ui.TestWritingTool(WritingTool.UniqueLines);
+                Record("An unchanged tool result adds no edits", ui.TestActivity == fixedCounts);
+                var sample = Path.GetTempFileName();
+                try {
+                    File.WriteAllText(sample, "New document"); ui.LoadDocument(sample);
+                    Record("Opening another document clears its session counts", ui.TestText == "New document" && ui.TestActivity == (0L, 0L));
+                } finally { File.Delete(sample); }
             }
             Store.Shared.Prefs.AIEverywhere = oldAI;
             Record("Search fields allowed; password/address fields protected", !Everywhere.IsProtectedField("Search Google")

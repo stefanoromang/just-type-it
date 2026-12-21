@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../JustTypeIt/UpdateFeed.cs" Link="UpdateFeed.cs" />
     <ProjectReference Include="../JustTypeIt.Core/JustTypeIt.Core.csproj" />
   </ItemGroup>
 

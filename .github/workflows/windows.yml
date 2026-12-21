@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   engine-tests:
@@ -34,6 +34,8 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - name: Publish (self-contained, win-x64)
+        env:
+          WindowsUpdatePublicKey: ${{ vars.WINDOWS_UPDATE_PUBLIC_KEY }}
         run: dotnet publish windows/JustTypeIt/JustTypeIt.csproj -c Release -r win-x64 --self-contained true -o windows/dist/JustTypeIt
       - name: End-to-end self-test (spell checker + live check in Notepad)
         shell: pwsh
@@ -50,6 +52,7 @@ jobs:
           $v = ([xml](Get-Content windows/JustTypeIt/JustTypeIt.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           choco install innosetup --no-progress -y
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" windows\installer\JustTypeIt.iss
+          if ($LASTEXITCODE) { throw 'Setup compilation failed' }
           Compress-Archive -Path windows/dist/JustTypeIt/* -DestinationPath "windows/dist/JustTypeIt-$v-win-x64-portable.zip"
       - uses: actions/upload-artifact@v5
         if: always()
@@ -59,11 +62,47 @@ jobs:
             windows/dist/JustTypeIt-Setup-*.exe
             windows/dist/JustTypeIt-*-portable.zip
             selftest-report.txt
-      - name: Attach to release
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        shell: pwsh
+  release:
+    needs: build
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: JustTypeIt-Windows
+          path: artifact
+      - name: Sign only matching stable tagged Setup packages
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          SIGNING_PEM: ${{ secrets.WINDOWS_UPDATE_PRIVATE_KEY }}
+          WindowsUpdatePublicKey: ${{ vars.WINDOWS_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          v=$(python3 -c "import xml.etree.ElementTree as E; print(E.parse('windows/JustTypeIt/JustTypeIt.csproj').findtext('.//Version'))")
+          [[ "$TAG" == "v$v" && "$GITHUB_REF" == "refs/tags/v$v" ]]
+          test -n "$WindowsUpdatePublicKey"
+          python3 - "$v" <<'PY'
+          import os, sys, zipfile
+          with zipfile.ZipFile(f'artifact/windows/dist/JustTypeIt-{sys.argv[1]}-win-x64-portable.zip') as archive:
+              if os.environ['WindowsUpdatePublicKey'].encode() not in archive.read('JustTypeIt.dll'):
+                  sys.exit('The built app does not contain the configured public pin')
+          PY
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/update-key.XXXXXXXX"); trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_PEM" > "$key"; unset SIGNING_PEM
+          bash windows/installer/sign-feed.sh "$v" "$PWD/artifact/windows/dist" "$key"
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: 'artifact/windows/dist/JustTypeIt-*'
+      - name: Attach verified artifacts (never overwrite a published package)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          $tag = if ("${{ github.event_name }}" -eq "release") { "${{ github.event.release.tag_name }}" } else { (gh release view --json tagName -q .tagName) }
-          gh release upload $tag (Get-Item windows/dist/JustTypeIt-Setup-*.exe).FullName (Get-Item windows/dist/JustTypeIt-*-portable.zip).FullName --clobber
+          gh release upload "$TAG" artifact/windows/dist/JustTypeIt-* artifact/windows/dist/windows-update.txt{,.sig}

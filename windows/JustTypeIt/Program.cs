@@ -15,6 +15,7 @@ static class Program
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run(args.SkipWhile(a => a != "--selftest").Skip(1).FirstOrDefault() ?? "selftest-report.txt");
+        if (!args.Contains("--after-update") && Mutex.TryOpenExisting("JustTypeIt.Updating", out var updating)) { updating.Dispose(); return 0; }
 
         single = new Mutex(true, "JustTypeIt.SingleInstance", out bool first);
         if (!first)
@@ -23,6 +24,7 @@ static class Program
             try { using var show = EventWaitHandle.OpenExisting("JustTypeIt.ShowWindow"); show.Set(); } catch { }
             return 0;
         }
+        if (WindowsUpdates.ApplyBeforeStartup(args.Contains("--background"))) return 0;
         ApplicationConfiguration.Initialize();
         try
         {
@@ -62,6 +64,18 @@ sealed class TrayApp : ApplicationContext
     readonly NotifyIcon tray = new() { Text = "Just Type It", Visible = true };
     readonly HotkeyWindow hotkeys = new();
     MainWindow? window;
+    readonly CancellationTokenSource updateStop = new();
+    readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 15 * 60 * 1000 };
+    bool checkingUpdate;
+
+    async void CheckUpdate()
+    {
+        if (checkingUpdate || updateStop.IsCancellationRequested) return;
+        checkingUpdate = true;
+        try { await Task.Run(() => WindowsUpdates.Check(updateStop.Token)); }
+        catch (Exception e) { System.Diagnostics.Trace.TraceWarning("Windows update check deferred: {0}", e.Message); }
+        finally { checkingUpdate = false; }
+    }
 
     public TrayApp(bool showWindow)
     {
@@ -82,6 +96,11 @@ sealed class TrayApp : ApplicationContext
             if (everywhere.Checked) Everywhere.Shared.Start(); else Everywhere.Shared.Stop();
         };
         menu.Items.Add(everywhere);
+        var selection = new ToolStripMenuItem("Show on text selection") { Checked = Store.Shared.Prefs.ShowOnTextSelection, CheckOnClick = true };
+        selection.CheckedChanged += (_, _) => { Store.Shared.Prefs.ShowOnTextSelection = selection.Checked; Store.Shared.Save(); };
+        var reply = new ToolStripMenuItem("Offer a reply in supported email drafts") { Checked = Store.Shared.Prefs.OfferEmailReply, CheckOnClick = true };
+        reply.CheckedChanged += (_, _) => { Store.Shared.Prefs.OfferEmailReply = reply.Checked; Store.Shared.Save(); };
+        menu.Items.Add(selection); menu.Items.Add(reply);
         var ai = new ToolStripMenuItem("AI suggestions in all apps (local Ollama)") { Checked = Store.Shared.Prefs.AIEverywhere, CheckOnClick = true };
         ai.CheckedChanged += (_, _) => { Store.Shared.Prefs.AIEverywhere = ai.Checked; Store.Shared.Save(); };
         menu.Items.Add(ai);
@@ -105,9 +124,26 @@ sealed class TrayApp : ApplicationContext
         var startup = new ToolStripMenuItem("Start with Windows") { Checked = Store.Shared.Prefs.StartWithWindows, CheckOnClick = true };
         startup.CheckedChanged += (_, _) => { Store.Shared.Prefs.StartWithWindows = startup.Checked; Store.Shared.Save(); Program.SetStartWithWindows(startup.Checked); };
         menu.Items.Add(startup);
+        if (WindowsUpdates.Supported())
+        {
+            var updates = new ToolStripMenuItem("Install weekly updates / Actualizar cada semana") { Checked = WindowsUpdates.Enabled, CheckOnClick = true };
+            updates.Click += (_, _) =>
+            {
+                try { WindowsUpdates.Enabled = updates.Checked; }
+                catch { updates.Checked = WindowsUpdates.Enabled; MessageBox.Show("Could not save update preference. / No se pudo guardar la preferencia."); }
+            };
+            menu.Items.Add(updates);
+            updateTimer.Tick += (_, _) => CheckUpdate();
+            updateTimer.Start(); CheckUpdate();
+        }
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("The story behind Just Type It", null, (_, _) => MessageBox.Show("The story behind it\n\nWhy Stefano Roman Gunness built Just Type It, in 3 steps.\n\nThe mission is simple: give good ideas a clearer way forward.\n\n1. Start with the idea.\nYour next opportunity may begin with a single message. Just Type It is built to help you move beyond hesitation, get the first draft down, and focus on what you want to say.\n\n2. Make clarity a daily advantage.\nBring writing support into your everyday work. Review grammar, refine your tone, and write in English and Spanish—with suggestions in supported apps, closer to the moment you need them.\n\n3. Move forward. Stay yourself.\nProfessional should never mean impersonal. Choose the changes that serve your message and keep your voice. Free and open source, Just Type It puts you—not the assistant—in charge.\n\nStart with one message. Make it clearer. Make it yours.\n\nFree · MIT License", "Just Type It — our story"));
-        menu.Items.Add("Quit", null, (_, _) => { tray.Visible = false; Everywhere.Shared.Stop(); ExitThread(); });
+        menu.Items.Add("Quit", null, (_, _) =>
+        {
+            try { window?.FlushDraft(); }
+            catch { ShowWindow(); MessageBox.Show("Your draft could not be saved. Copy it somewhere safe before quitting. / No se pudo guardar el borrador. Cópialo antes de salir."); return; }
+            tray.Visible = false; Everywhere.Shared.Stop(); ExitThread();
+        });
         menu.Opening += (_, _) =>
         {
             var e = Everywhere.Shared;
@@ -146,7 +182,7 @@ sealed class TrayApp : ApplicationContext
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { tray.Dispose(); hotkeys.Dispose(); window?.Dispose(); Everywhere.Shared.Dispose(); }
+        if (disposing) { updateStop.Cancel(); updateTimer.Dispose(); tray.Dispose(); hotkeys.Dispose(); window?.Dispose(); Everywhere.Shared.Dispose(); }
         base.Dispose(disposing);
     }
 }

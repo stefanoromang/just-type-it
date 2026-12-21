@@ -118,28 +118,29 @@ static class InputHelper
     /// Keeps the exact field, complete text and highlighted range, not just an app/window handle.
     internal sealed record SelectionSnapshot(AutomationElement Element, string Full, TextPatternRange Range, string Selected);
 
-    public static SelectionSnapshot? CaptureSelection()
+    public static SelectionSnapshot? CaptureSelection(AutomationElement? expected = null, string? knownFull = null)
     {
         try
         {
             var el = AutomationElement.FocusedElement;
-            if (el == null || el.Current.IsPassword || !el.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
+            if (el == null || (expected != null && !Automation.Compare(el, expected)) || el.Current.IsPassword || !el.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
             var tp = (TextPattern)pattern;
             var ranges = tp.GetSelection();
             if (ranges.Length != 1) return null;
-            var selected = ranges[0].GetText(-1);
-            return selected.Length == 0 ? null : new(el, tp.DocumentRange.GetText(-1), ranges[0].Clone(), selected);
+            var selected = ranges[0].GetText(knownFull == null ? -1 : 6001);
+            return selected.Length == 0 || (knownFull != null && selected.Length > 6000) ? null : new(el, knownFull ?? tp.DocumentRange.GetText(-1), ranges[0].Clone(), selected);
         }
         catch { return null; }
     }
 
-    public static bool MatchesSelection(SelectionSnapshot? snapshot)
+    public static bool MatchesSelection(SelectionSnapshot? snapshot, IntPtr sourceWindow = default)
     {
         if (snapshot == null) return false;
         try
         {
-            var now = CaptureSelection();
-            return now != null && ForegroundProcessId() == (uint)snapshot.Element.Current.ProcessId
+            if (sourceWindow != IntPtr.Zero && GetForegroundWindow() != sourceWindow) return false;
+            var now = CaptureSelection(snapshot.Element);
+            return now != null && (sourceWindow != IntPtr.Zero ? GetForegroundWindow() == sourceWindow : ForegroundProcessId() == (uint)snapshot.Element.Current.ProcessId)
                 && Automation.Compare(now.Element, snapshot.Element) && now.Full == snapshot.Full && now.Selected == snapshot.Selected
                 && now.Range.CompareEndpoints(TextPatternRangeEndpoint.Start, snapshot.Range, TextPatternRangeEndpoint.Start) == 0
                 && now.Range.CompareEndpoints(TextPatternRangeEndpoint.End, snapshot.Range, TextPatternRangeEndpoint.End) == 0;
