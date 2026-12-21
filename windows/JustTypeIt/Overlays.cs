@@ -8,6 +8,7 @@ namespace JustTypeIt;
 /// Base for small top-most windows that never take focus away from the app you're typing in.
 public class FloatingForm : Form
 {
+    protected static string T(string label) => InterfaceText.Get(Store.Shared.Prefs.InterfaceLanguage, label);
     /// Scales a design size (at 100%) to this monitor's DPI.
     protected int Px(int v) => (int)Math.Round(v * DeviceDpi / 96f);
 
@@ -45,6 +46,7 @@ public sealed class UnderlineOverlay : FloatingForm
         BackColor = Color.Magenta;
         TransparencyKey = Color.Magenta;
         DoubleBuffered = true;
+        Brand.Watch(this, Invalidate);
     }
 
     // Click-through everywhere except right on an underline.
@@ -83,7 +85,7 @@ public sealed class UnderlineOverlay : FloatingForm
             foreach (var r in rects)
             {
                 var local = new Rectangle(r.X - Left, r.Y - Top, r.Width, r.Height);
-                using var pen = new Pen(issue.Group.Color(), 2.2f);
+                using var pen = new Pen(Brand.Mark(issue.Group), 2.2f);
                 if (issue.Length > 40) pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dot;
                 e.Graphics.DrawLine(pen, local.Left, local.Bottom - 1, local.Right, local.Bottom - 1);
             }
@@ -91,6 +93,7 @@ public sealed class UnderlineOverlay : FloatingForm
 
     public void ShowCard(Issue issue, Point at, Action<string> apply, Action dismiss, Action addWord) => card.ShowFor(issue, at, apply, dismiss, addWord);
     public void HideCard() => card.Hide();
+    protected override void Dispose(bool disposing) { if (disposing) card.Dispose(); base.Dispose(disposing); }
 }
 
 /// The round badge in the corner of the text box with the number of suggestions.
@@ -108,6 +111,7 @@ public sealed class SuggestionBadge : FloatingForm
         BackColor = Color.Magenta;
         TransparencyKey = Color.Magenta;
         Cursor = Cursors.Hand;
+        Brand.Watch(this, Invalidate);
     }
 
     public void Show(Rectangle field, int n, IssueGroup g, string? toneEmoji = null)
@@ -123,9 +127,9 @@ public sealed class SuggestionBadge : FloatingForm
 
     public void ShowSelection(Rectangle anchor, bool reply)
     {
-        offer = reply ? "Write a reply" : "Rewrite";
+        offer = T(reply ? "Write a reply" : "Rewrite");
         AccessibleName = offer;
-        Size = new Size(Px(reply ? 108 : 76), Px(30));
+        Size = new Size(Math.Max(Px(reply ? 108 : 76), TextRenderer.MeasureText(offer, Font).Width + Px(16)), Px(30));
         var screen = Screen.FromRectangle(anchor).WorkingArea;
         int y = anchor.Bottom + Px(4);
         Location = new Point(Math.Clamp(anchor.Left, screen.Left, screen.Right - Width),
@@ -146,16 +150,16 @@ public sealed class SuggestionBadge : FloatingForm
         int x = 0;
         if (tone != null)
         {
-            using var bg = new SolidBrush(Color.FromArgb(245, 245, 245));
+            using var bg = new SolidBrush(Brand.Panel);
             e.Graphics.FillEllipse(bg, 1, 1, Px(25), Px(25));
             using var ef = new Font("Segoe UI Emoji", 10f);
-            TextRenderer.DrawText(e.Graphics, tone, ef, new Rectangle(0, 0, Px(28), Px(28)), Color.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, tone, ef, new Rectangle(0, 0, Px(28), Px(28)), Brand.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             x = Px(30);
         }
-        using var b = new SolidBrush(count == 0 ? Color.SeaGreen : group.Color());
+        using var b = new SolidBrush(Brand.Badge(count, group));
         e.Graphics.FillEllipse(b, x + 1, 1, Px(25), Px(25));
         using var f = new Font("Segoe UI", count > 9 ? 8f : 9.5f, FontStyle.Bold);
-        TextRenderer.DrawText(e.Graphics, count == 0 ? "✓" : count > 99 ? "99+" : count.ToString(), f, new Rectangle(x, 0, Px(28), Px(28)), Color.White,
+        TextRenderer.DrawText(e.Graphics, count == 0 ? "✓" : count > 99 ? "99+" : count.ToString(), f, new Rectangle(x, 0, Px(28), Px(28)), Brand.BadgeText,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 }
@@ -167,17 +171,17 @@ public sealed class SuggestionCard : FloatingForm
 
     public SuggestionCard()
     {
-        BackColor = Color.White;
         Padding = new Padding(1);
         Controls.Add(panel);
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        Brand.Watch(this, () => { BackColor = Brand.Panel; ForeColor = Brand.Text; Brand.PaintChildren(panel); Invalidate(); });
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using var p = new Pen(Color.FromArgb(210, 210, 210));
+        using var p = new Pen(Brand.Line);
         e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
     }
 
@@ -186,26 +190,27 @@ public sealed class SuggestionCard : FloatingForm
         BackColor = Brand.Panel; ForeColor = Brand.Text;
         panel.SuspendLayout();
         foreach (Control old in panel.Controls.Cast<Control>().ToArray()) old.Dispose();
-        panel.Controls.Add(new Label { Text = issue.Group.Label(), ForeColor = Brand.Muted, AutoSize = true });
-        panel.Controls.Add(new Label { Text = issue.Title, ForeColor = Brand.Text, Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, MaximumSize = new Size(Px(320), 0) });
+        panel.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = T(issue.Group.Label()), ForeColor = Brand.Muted, AutoSize = true });
+        panel.Controls.Add(new Label { Text = issue.Title, Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, MaximumSize = new Size(Px(320), 0) });
         if (issue.Length <= 80)
-            panel.Controls.Add(new Label { Text = issue.Original, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Strikeout), ForeColor = Brand.Muted, AutoSize = true, MaximumSize = new Size(Px(320), 0) });
+            panel.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = issue.Original, UseMnemonic = false, Font = new Font("Segoe UI", 10f, FontStyle.Strikeout), ForeColor = Brand.Muted, AutoSize = true, MaximumSize = new Size(Px(320), 0) });
         foreach (var r in issue.Replacements.Take(4))
         {
-            var b = new Button { Text = r.Length == 0 ? "Remove" : r, AutoSize = true, UseMnemonic = false, Padding = new Padding(6, 3, 6, 3), Margin = new Padding(0, 4, 0, 0), MaximumSize = new Size(Px(320), 0) };
+            var b = new Button { Text = r.Length == 0 ? T("Remove") : r, AutoSize = true, UseMnemonic = false, Padding = new Padding(6, 3, 6, 3), Margin = new Padding(0, 4, 0, 0), MaximumSize = new Size(Px(320), 0) };
+            if (r == issue.Replacements[0]) b.Tag = Brand.Role.Primary;
             Brand.Button(b, r == issue.Replacements[0]);
             var rep = r;
             b.Click += (_, _) => { Hide(); apply(rep); };
             panel.Controls.Add(b);
         }
-        panel.Controls.Add(new Label { Text = issue.Explanation, AutoSize = true, MaximumSize = new Size(Px(320), 0), ForeColor = Brand.Muted, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 8, 0, 4) });
+        panel.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = issue.Explanation, AutoSize = true, MaximumSize = new Size(Px(320), 0), ForeColor = Brand.Muted, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 8, 0, 4) });
         var row = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight };
-        var dis = new LinkLabel { Text = "Dismiss", LinkColor = Brand.Accent, AutoSize = true };
+        var dis = new LinkLabel { Text = T("Dismiss"), LinkColor = Brand.Link, AutoSize = true };
         dis.Click += (_, _) => { Hide(); dismiss(); };
         row.Controls.Add(dis);
         if (issue.Kind.StartsWith("Spelling"))
         {
-            var add = new LinkLabel { Text = "Add to dictionary", LinkColor = Brand.Accent, AutoSize = true };
+            var add = new LinkLabel { Text = T("Add to dictionary"), LinkColor = Brand.Link, AutoSize = true };
             add.Click += (_, _) => { Hide(); addWord(); };
             row.Controls.Add(add);
         }
@@ -248,14 +253,15 @@ public sealed class SummaryWindow : FloatingForm
         header.Controls.Add(close);
         var list = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(8) };
         foreach (var w in warnings)
-            list.Controls.Add(new Label { Text = $"⚠ {w.Title} · {w.Detail}", AutoSize = true, MaximumSize = new Size(Px(340), 0), BackColor = Brand.Panel, Padding = new Padding(6), Margin = new Padding(0, 0, 0, 6) });
+            list.Controls.Add(new Label { Tag = Brand.Role.Surface, Text = $"⚠ {w.Title} · {w.Detail}", AutoSize = true, MaximumSize = new Size(Px(340), 0), BackColor = Brand.Panel, Padding = new Padding(6), Margin = new Padding(0, 0, 0, 6) });
         if (issues.Count == 0)
-            list.Controls.Add(new Label { Text = "No suggestions right now.", AutoSize = true, ForeColor = Brand.Muted, Padding = new Padding(4) });
+            list.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = T("No suggestions right now."), AutoSize = true, ForeColor = Brand.Muted, Padding = new Padding(4) });
         foreach (var i in issues.Take(60))
         {
             var row = new Panel { Width = Px(340), Height = Px(46), Margin = new Padding(0, 0, 0, Px(6)), BackColor = Brand.Panel };
             row.Controls.Add(new Label { Text = i.Replacements.Count > 0 ? $"{Trim(i.Original)} → {(i.Replacements[0].Length == 0 ? "remove" : Trim(i.Replacements[0]))}" : Trim(i.Original), Location = new Point(Px(10), Px(5)), AutoSize = true, Font = new Font("Segoe UI", 9.5f) });
-            row.Controls.Add(new Label { Text = i.Title, Location = new Point(Px(10), Px(25)), AutoSize = true, ForeColor = Brand.Muted, Font = new Font("Segoe UI", 8.5f) });
+            row.Tag = Brand.Role.Surface;
+            row.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = i.Title, Location = new Point(Px(10), Px(25)), AutoSize = true, ForeColor = Brand.Muted, Font = new Font("Segoe UI", 8.5f) });
             if (i.Replacements.Count > 0)
             {
                 var b = new Button { Text = "Fix", Size = new Size(Px(48), Px(26)), Location = new Point(Px(284), Px(10)), FlatStyle = FlatStyle.Flat };
@@ -274,6 +280,8 @@ public sealed class SummaryWindow : FloatingForm
         Controls.Add(list);
         Controls.Add(bottom);
         Controls.Add(header);
+        all.Tag = Brand.Role.Primary;
+        Brand.Watch(this, () => { BackColor = Brand.Canvas; ForeColor = Brand.Text; Brand.PaintChildren(this); Invalidate(); });
     }
 
     static string Trim(string s) => s.Length > 34 ? s[..33] + "…" : s;
@@ -281,7 +289,7 @@ public sealed class SummaryWindow : FloatingForm
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using var p = new Pen(Color.FromArgb(210, 210, 210));
+        using var p = new Pen(Brand.Line);
         e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
     }
 }

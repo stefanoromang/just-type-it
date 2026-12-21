@@ -40,8 +40,16 @@ public sealed class Prefs
 /// Settings and documents in %LOCALAPPDATA%\JustTypeIt. Nothing is sent anywhere.
 public sealed class Store
 {
-    public static readonly Store Shared = new();
-    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JustTypeIt");
+    static readonly Lazy<Store> shared = new(() => new Store());
+    public static Store Shared => shared.Value;
+    public static string Dir { get; private set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JustTypeIt");
+    internal static DirectoryInfo StartIsolatedSelfTest()
+    {
+        if (shared.IsValueCreated) throw new InvalidOperationException("Store already opened");
+        var dir = Directory.CreateTempSubdirectory("jti-selftest-");
+        Dir = dir.FullName;
+        return dir;
+    }
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public Prefs Prefs { get; private set; } = new();
@@ -55,7 +63,7 @@ public sealed class Store
             Directory.CreateDirectory(Dir);
             var p = Path.Combine(Dir, "prefs.json");
             if (File.Exists(p)) Prefs = JsonSerializer.Deserialize<Prefs>(File.ReadAllText(p)) ?? new();
-            if (Prefs.Appearance is not ("System" or "Light" or "Dark")) Prefs.Appearance = "System";
+            Prefs.Appearance = Appearances.Normalize(Prefs.Appearance);
             Prefs.PausedApps ??= new();
             Prefs.Languages = (Prefs.Languages ?? new()).Where(code => Languages.All.Any(l => l.Code == code)).Distinct().ToList();
             if (Prefs.Languages.Count == 0) Prefs.Languages = new(Languages.Defaults);

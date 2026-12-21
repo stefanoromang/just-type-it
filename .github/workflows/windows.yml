@@ -38,13 +38,19 @@ jobs:
           WindowsUpdatePublicKey: ${{ vars.WINDOWS_UPDATE_PUBLIC_KEY }}
         run: dotnet publish windows/JustTypeIt/JustTypeIt.csproj -c Release -r win-x64 --self-contained true -o windows/dist/JustTypeIt
       - name: End-to-end self-test (spell checker + live check in Notepad)
+        env:
+          JTI_THEME_SCREENSHOTS: ${{ github.workspace }}/theme-screenshots
         shell: pwsh
         run: |
-          $p = Start-Process windows\dist\JustTypeIt\JustTypeIt.exe -ArgumentList "--selftest", "$PWD\selftest-report.txt" -PassThru
+          $report = Join-Path $env:RUNNER_TEMP "live desktop $([guid]::NewGuid()).txt"
+          $start = [Diagnostics.ProcessStartInfo]::new("$PWD\windows\dist\JustTypeIt\JustTypeIt.exe")
+          foreach ($arg in '--selftest', $report, '--live-desktop') { $start.ArgumentList.Add($arg) }
+          $p = [Diagnostics.Process]::Start($start)
           $done = $p.WaitForExit(300000)
-          if (Test-Path selftest-report.txt) { Get-Content selftest-report.txt }
           if (-not $done) { $p.Kill(); throw "Self-test timed out" }
-          if ($p.ExitCode -ne 0) { throw "Self-test failed" }
+          Copy-Item -LiteralPath $report -Destination selftest-report.txt
+          Get-Content -LiteralPath $report
+          if ($p.ExitCode -ne 0 -or (Get-Content -LiteralPath $report -Tail 1).TrimEnd() -cne 'PASS  ALL PASS') { throw "Incomplete or failed self-test" }
       - name: Installer + portable zip
         shell: pwsh
         run: |
@@ -62,8 +68,34 @@ jobs:
             windows/dist/JustTypeIt-Setup-*.exe
             windows/dist/JustTypeIt-*-portable.zip
             selftest-report.txt
-  release:
+            theme-screenshots/*.png
+  installer-lifecycle:
+    name: Per-user Setup update (${{ matrix.mode }})
     needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [foreground, background]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/download-artifact@v5
+        with:
+          name: JustTypeIt-Windows
+          path: built-artifact
+      - name: Test the shipped Setup under a new standard Windows account
+        shell: pwsh
+        env:
+          JTI_DISPOSABLE_CI: ${{ runner.environment }}
+          JTI_TEST_MODE: ${{ matrix.mode }}
+        run: ./windows/installer/test-lifecycle.ps1
+
+  release:
+    needs: [build, installer-lifecycle]
     if: github.event_name == 'release' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     permissions:

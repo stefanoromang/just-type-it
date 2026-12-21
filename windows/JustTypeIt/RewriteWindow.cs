@@ -56,7 +56,7 @@ public sealed class RewriteWindow : Form
         open.Show(); open.Activate();
     }
 
-    RewriteWindow(string text, IntPtr src, InputHelper.SelectionSnapshot? selection, bool reply = false)
+    internal RewriteWindow(string text, IntPtr src, InputHelper.SelectionSnapshot? selection, bool reply = false)
     {
         offerReply = reply;
         original = text;
@@ -123,12 +123,12 @@ public sealed class RewriteWindow : Form
         root.Controls.Add(bottom);
         Controls.Add(root);
         Brand.Watch(this, () => {
-            BackColor = Brand.Canvas; ForeColor = result.ForeColor = custom.ForeColor = Brand.Text;
-            result.BackColor = originalBox.BackColor = custom.BackColor = Brand.Panel;
+            BackColor = Brand.Canvas; ForeColor = result.ForeColor = custom.ForeColor = versionPicker.ForeColor = Brand.Text;
+            result.BackColor = originalBox.BackColor = custom.BackColor = versionPicker.BackColor = Brand.Panel;
             originalBox.ForeColor = status.ForeColor = Brand.Muted;
             Brand.Button(configure); Brand.Button(customGo, true); Brand.Button(replace, true); Brand.Button(copy); Brand.Button(again);
             foreach (var b in styles.Controls.OfType<Button>()) Brand.Button(b);
-            foreach (var link in styles.Controls.OfType<LinkLabel>()) link.LinkColor = Brand.Accent;
+            foreach (var link in styles.Controls.OfType<LinkLabel>()) link.LinkColor = Brand.Link;
         });
         BuildStyles();
         _ = UpdateStatus();
@@ -159,7 +159,7 @@ public sealed class RewriteWindow : Form
             b.Click += (_, _) => Go(mode);
             styles.Controls.Add(b);
         }
-        var more = new LinkLabel { Text = T(showAll ? "Fewer styles" : "More styles…"), AutoSize = true, Padding = new Padding(4, 8, 0, 0), LinkColor = Brand.Accent };
+        var more = new LinkLabel { Text = T(showAll ? "Fewer styles" : "More styles…"), AutoSize = true, Padding = new Padding(4, 8, 0, 0), LinkColor = Brand.Link };
         more.Click += (_, _) => { showAll = !showAll; BuildStyles(); _ = UpdateStatus(); };
         styles.Controls.Add(more);
     }
@@ -250,6 +250,11 @@ public sealed class RewriteWindow : Form
         }
         var done = new Button { Text = T("Save"), DialogResult = DialogResult.OK, AutoSize = true };
         list.Controls.Add(done); dialog.AcceptButton = done; dialog.Controls.Add(list);
+        Brand.Watch(dialog, () => {
+            dialog.BackColor = Brand.Canvas; dialog.ForeColor = Brand.Text;
+            foreach (var pick in picks) { pick.BackColor = Brand.Panel; pick.ForeColor = Brand.Text; }
+            Brand.Button(done, true);
+        });
         if (dialog.ShowDialog(owner) == DialogResult.OK)
         {
             Store.Shared.Prefs.QuickActions = picks.Select(p => (RewriteMode)p.SelectedIndex).ToList();

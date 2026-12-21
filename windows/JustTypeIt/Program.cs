@@ -14,7 +14,17 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Contains("--selftest")) return SelfTest.Run(args.SkipWhile(a => a != "--selftest").Skip(1).FirstOrDefault() ?? "selftest-report.txt");
+        if (args.Contains("--selftest") || args.Contains("--live-desktop"))
+        {
+            if (args[0] != "--selftest" || args.Skip(1).Count(a => !a.StartsWith("--")) > 1 ||
+                args.Skip(1).Any(a => a.StartsWith("--") && a != "--live-desktop")) return 2;
+            var report = args.Skip(1).FirstOrDefault(a => a != "--live-desktop") ?? "selftest-report.txt";
+            try
+            {
+                return SelfTest.Run(report, args.Contains("--live-desktop"));
+            }
+            catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
+        }
         if (!args.Contains("--after-update") && Mutex.TryOpenExisting("JustTypeIt.Updating", out var updating)) { updating.Dispose(); return 0; }
 
         single = new Mutex(true, "JustTypeIt.SingleInstance", out bool first);

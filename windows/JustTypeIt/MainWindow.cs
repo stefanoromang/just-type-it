@@ -58,7 +58,7 @@ public sealed class MainWindow : Form
         var tools = new ToolStripMenuItem("Writing &tools");
         foreach (var tool in Enum.GetValues<WritingTool>()) tools.DropDownItems.Add(tool.Label(), null, (_, _) => ApplyTool(tool));
         tools.DropDownItems.Add(new ToolStripSeparator());
-        var focus = new ToolStripMenuItem("Focus view");
+        var focus = new ToolStripMenuItem("Focus view") { Name = "FocusView" };
         focus.Click += (_, _) => { ToggleFocus(); focus.Checked = focusMode; };
         tools.DropDownItems.Add(focus);
         tools.DropDownItems.Add("Word target…", null, (_, _) => SetWordTarget());
@@ -90,9 +90,9 @@ public sealed class MainWindow : Form
         }
         Choice("Formality", () => goals.Formality, value => goals.Formality = value);
         Choice("Writing context", () => goals.Domain, value => goals.Domain = value);
-        var appearance = new ToolStripMenuItem("Appearance");
-        foreach (var mode in new[] { "System", "Light", "Dark" }) {
-            var item = new ToolStripMenuItem(mode);
+        var appearance = new ToolStripMenuItem("Appearance") { Name = "Appearance" };
+        foreach (var mode in Appearances.Choices) {
+            var item = new ToolStripMenuItem(mode) { Name = mode };
             appearance.DropDownOpening += (_, _) => item.Checked = Store.Shared.Prefs.Appearance == mode;
             item.Click += (_, _) => { Store.Shared.Prefs.Appearance = mode; Store.Shared.Save(); Brand.Refresh(); };
             appearance.DropDownItems.Add(item);
@@ -203,7 +203,7 @@ public sealed class MainWindow : Form
         debounce.Tick += (_, _) => { debounce.Stop(); Store.Shared.DraftText = editor.Text; Store.Shared.Save(); Recheck(); };
         Brand.Watch(this, () => {
             BackColor = split.Panel2.BackColor = filters.BackColor = Brand.Canvas;
-            ForeColor = editor.ForeColor = suggestionQuery.ForeColor = Brand.Text;
+            ForeColor = suggestionQuery.ForeColor = Brand.Text;
             split.BackColor = Brand.Line;
             editor.BackColor = editorHost.BackColor = split.Panel1.BackColor = suggestionQuery.BackColor = Brand.Panel;
             score.ForeColor = stats.ForeColor = Brand.Muted;
@@ -216,7 +216,7 @@ public sealed class MainWindow : Form
             }
             MenuColors(toolbar); MenuColors(reviewOptions);
             foreach (var b in filters.Controls.OfType<Button>()) Brand.Button(b);
-            Underline(); BuildCards();
+            Underline(appearanceChanged: true); Brand.PaintChildren(cards);
         });
         Recheck();
     }
@@ -245,6 +245,7 @@ public sealed class MainWindow : Form
         var sections = new[] {
             T("Review a draft") + "\n" + T("Type or paste in the editor. Each suggestion explains why the change is offered. Choose a replacement to accept it, or Dismiss to keep your wording."),
             T("Choose your languages") + "\n" + T("In Settings, enable English, Spanish or both for checking. Interface language changes menu labels, not your draft."),
+            T("Appearance") + "\n" + (Store.Shared.Prefs.InterfaceLanguage == "es" ? "En Ajustes → Apariencia, elige Sistema, Claro, Oscuro, Modo SR claro o Modo SR oscuro. El contraste alto de Windows tiene prioridad." : "In Settings → Appearance, choose System, Light, Dark, SR Mode Light or SR Mode Dark. Windows high contrast takes priority."),
             T("Use the seven Quick Actions") + "\n" + T("Select text and choose Rewrite. Without a selection, Rewrite uses the whole draft. The defaults are professional, enthusiastic, casual, shorter, grammar only, translate to Spanish and translate to English.") + " " + T("Use Customize seven Quick Actions to change the buttons, then Save. Press Ctrl+Z in the editor to undo an edit. File → Save as saves a copy."),
             T("Checking in other apps and updates") + "\n" + T("Right-click the app icon in the taskbar notification area and choose Pause checking for a break. Basic checks work without AI. The same menu controls optional local AI suggestions and, on supported installations, weekly updates.")
         };
@@ -316,7 +317,7 @@ public sealed class MainWindow : Form
         targetProgress.Value = (int)(WritingTools.Progress(m.Words, Store.Shared.Prefs.WordTarget) * targetProgress.Maximum);
     }
 
-    void Underline()
+    void Underline(bool appearanceChanged = false)
     {
         painting = true;
         int selStart = editor.SelectionStart, selLen = editor.SelectionLength;
@@ -325,7 +326,9 @@ public sealed class MainWindow : Form
         {
             NativeFormatting.Apply(editor, () =>
             {
+                if (appearanceChanged) editor.ForeColor = Brand.Text;
                 editor.SelectAll();
+                if (appearanceChanged) editor.SelectionColor = Brand.Text;
                 editor.SelectionBackColor = editor.BackColor;
                 editor.SelectionFont = regularText;
                 foreach (var i in issues.Where(x => x.Length <= 60))
@@ -333,7 +336,7 @@ public sealed class MainWindow : Form
                     int start = TextUtil.RawOffset(editor.Text, i.Start), end = TextUtil.RawOffset(editor.Text, i.End);
                     editor.Select(start, end - start);
                     editor.SelectionFont = underlineText;
-                    var color = i.Group.Color();
+                    var color = Brand.Mark(i.Group);
                     if (!SystemInformation.HighContrast) editor.SelectionBackColor = Color.FromArgb((editor.BackColor.R * 4 + color.R) / 5, (editor.BackColor.G * 4 + color.G) / 5, (editor.BackColor.B * 4 + color.B) / 5);
                 }
             });
@@ -354,7 +357,7 @@ public sealed class MainWindow : Form
         var visible = VisibleIssues;
         if (visible.Count == 0)
         {
-            cards.Controls.Add(new Label { Text = T(editor.TextLength == 0 ? "Start writing to see suggestions." : issues.Count == 0 ? "No suggestions right now." : "No matching suggestions."), AutoSize = true, ForeColor = Brand.Muted, Padding = new Padding(10), MaximumSize = new Size(320, 0) });
+            cards.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = T(editor.TextLength == 0 ? "Start writing to see suggestions." : issues.Count == 0 ? "No suggestions right now." : "No matching suggestions."), AutoSize = true, ForeColor = Brand.Muted, Padding = new Padding(10), MaximumSize = new Size(320, 0) });
             if (!string.IsNullOrEmpty(suggestionQuery.Text) || aiOnly.Checked || correctness.Checked) {
                 var reset = new Button { Text = T("Clear filters"), AutoSize = true };
                 Brand.Button(reset);
@@ -367,7 +370,7 @@ public sealed class MainWindow : Form
         {
             foreach (var group in SentenceGrouping.Groups(shown, Norm(editor.Text)))
             {
-                cards.Controls.Add(new Label { Text = $"{InterfaceText.Get(Store.Shared.Prefs.InterfaceLanguage, "Sentence")} {group.Key}", AutoSize = true, ForeColor = Brand.Muted });
+                cards.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = $"{InterfaceText.Get(Store.Shared.Prefs.InterfaceLanguage, "Sentence")} {group.Key}", AutoSize = true, ForeColor = Brand.Muted });
                 foreach (var issue in group) AddCard(issue);
             }
         }
@@ -378,29 +381,31 @@ public sealed class MainWindow : Form
         {
             int w = LogicalToDeviceUnits(332), inside = LogicalToDeviceUnits(294);
             var inner = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(w, 0), MaximumSize = new Size(w, 0), Padding = new Padding(LogicalToDeviceUnits(12)), Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(8)), BackColor = Brand.Panel, WrapContents = false };
-            inner.Controls.Add(new Label { Text = T(i.Group.Label()) + (i.Source == IssueSource.AI ? " · " + T("AI") : ""), ForeColor = Brand.Muted, AutoSize = true });
-            inner.Controls.Add(new Label { Text = i.Title, ForeColor = ForeColor, Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, MaximumSize = new Size(inside, 0) });
-            if (i.Length <= 80) inner.Controls.Add(new Label { Text = i.Original, UseMnemonic = false, Font = new Font("Segoe UI", 10f, i.Replacements.Count > 0 ? FontStyle.Strikeout : FontStyle.Regular), ForeColor = Brand.Muted, AutoSize = true, MaximumSize = new Size(inside, 0) });
+            inner.Tag = Brand.Role.Surface;
+            inner.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = T(i.Group.Label()) + (i.Source == IssueSource.AI ? " · " + T("AI") : ""), ForeColor = Brand.Muted, AutoSize = true });
+            inner.Controls.Add(new Label { Text = i.Title, Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, MaximumSize = new Size(inside, 0) });
+            if (i.Length <= 80) inner.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = i.Original, UseMnemonic = false, Font = new Font("Segoe UI", 10f, i.Replacements.Count > 0 ? FontStyle.Strikeout : FontStyle.Regular), ForeColor = Brand.Muted, AutoSize = true, MaximumSize = new Size(inside, 0) });
             foreach (var r in i.Replacements.Take(3))
             {
                 var b = new Button { Text = r.Length == 0 ? T("Remove") : r, UseMnemonic = false, AutoSize = true, MaximumSize = new Size(inside, 0), Padding = new Padding(6, 3, 6, 3) };
                 Brand.Button(b, r == i.Replacements[0]);
+                if (r == i.Replacements[0]) b.Tag = Brand.Role.Primary;
                 var issue = i; var rep = r;
                 b.Click += (_, _) => Apply(issue, rep);
                 inner.Controls.Add(b);
             }
-            inner.Controls.Add(new Label { Text = i.Explanation, UseMnemonic = false, AutoSize = true, MaximumSize = new Size(inside, 0), ForeColor = Brand.Muted, Margin = new Padding(3, 5, 3, 6) });
+            inner.Controls.Add(new Label { Tag = Brand.Role.Muted, Text = i.Explanation, UseMnemonic = false, AutoSize = true, MaximumSize = new Size(inside, 0), ForeColor = Brand.Muted, Margin = new Padding(3, 5, 3, 6) });
             var row = new FlowLayoutPanel { AutoSize = true };
-            var dismiss = new LinkLabel { Text = T("Dismiss"), AutoSize = true, LinkColor = Brand.Accent };
+            var dismiss = new LinkLabel { Text = T("Dismiss"), AutoSize = true, LinkColor = Brand.Link };
             var dIssue = i;
             dismiss.Click += (_, _) => { dismissed.Add(dIssue.Key); Recheck(); };
             row.Controls.Add(dismiss);
-            var copy = new LinkLabel { Text = T("Copy fix"), AutoSize = true, LinkColor = Brand.Accent };
+            var copy = new LinkLabel { Text = T("Copy fix"), AutoSize = true, LinkColor = Brand.Link };
             copy.Click += (_, _) => Clipboard.SetText(SuggestionTools.CopyText(dIssue));
             row.Controls.Add(copy);
             if (i.Kind.StartsWith("Spelling"))
             {
-                var add = new LinkLabel { Text = T("Add to dictionary"), AutoSize = true, LinkColor = Brand.Accent };
+                var add = new LinkLabel { Text = T("Add to dictionary"), AutoSize = true, LinkColor = Brand.Link };
                 add.Click += (_, _) => { Store.Shared.AddToDictionary(dIssue.Original); Recheck(); };
                 row.Controls.Add(add);
             }
@@ -454,7 +459,10 @@ public sealed class MainWindow : Form
     void ToggleFocus()
     {
         focusMode = !focusMode;
-        if (editorSplit != null) editorSplit.Panel2Collapsed = focusMode;
+        if (editorSplit != null) {
+            if (focusMode && editorSplit.Panel2.ContainsFocus) editor.Focus();
+            editorSplit.Panel2Collapsed = focusMode;
+        }
     }
 
     void SetTextSize(float size, bool save = true)
@@ -499,6 +507,7 @@ public sealed class MainWindow : Form
         var src = editor.SelectionLength > 0 ? editor.SelectedText : editor.Text;
         var full = editor.Text;
         var sourceRevision = revision;
+        var selection = (editor.SelectionStart, editor.SelectionLength);
         int start = editor.SelectionLength > 0 ? editor.SelectionStart : 0;
         int length = src.Length;
         if (src.Trim().Length == 0) return;
@@ -512,6 +521,11 @@ public sealed class MainWindow : Form
                 if (v.Count == 0) { MessageBox.Show(mode.WorksOffline() ? "No changes needed." : "This style needs a local AI model (install Ollama).", "Just Type It"); return; }
                 if (Norm(v[0]) == Norm(src)) return;
                 if (revision != sourceRevision || editor.Text != full) { Clipboard.SetText(v[0]); MessageBox.Show("The draft changed. The result is on your clipboard instead.", "Just Type It"); return; }
+                if (!ContainsFocus || selection != (editor.SelectionStart, editor.SelectionLength)) {
+                    Clipboard.SetText(v[0]);
+                    MessageBox.Show(Store.Shared.Prefs.InterfaceLanguage == "es" ? "Cambió el foco o la selección. El resultado está en el portapapeles." : "Focus or selection changed. The result is on your clipboard instead.", "Just Type It");
+                    return;
+                }
                 editor.Select(start, length);
                 activity.WithToolEdit(() => editor.SelectedText = v[0]);
             });
@@ -569,17 +583,6 @@ public sealed class MainWindow : Form
 
     internal void TestSetText(string value) { editor.Text = value; debounce.Stop(); Recheck(); }
     internal (long Tool, long Other) TestActivity => (activity.ToolEdits, activity.OtherEdits);
-    internal bool TestAppearance()
-    {
-        var previous = Store.Shared.Prefs.Appearance;
-        var before = editor.Text;
-        try {
-            Store.Shared.Prefs.Appearance = "Light"; Brand.Refresh(); var paper = editor.BackColor;
-            Store.Shared.Prefs.Appearance = "Dark"; Brand.Refresh();
-            return editor.Text == before && (SystemInformation.HighContrast ? editor.BackColor == SystemColors.Window : paper != editor.BackColor && editor.ForeColor.GetBrightness() > editor.BackColor.GetBrightness());
-        }
-        finally { Store.Shared.Prefs.Appearance = previous; Brand.Refresh(); }
-    }
     internal string TestText => editor.Text;
     internal int TestVisibleCount => VisibleIssues.Count;
     internal void TestSearch(string query) { suggestionQuery.Text = query; }
