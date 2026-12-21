@@ -93,6 +93,13 @@ jobs:
           JTI_DISPOSABLE_CI: ${{ runner.environment }}
           JTI_TEST_MODE: ${{ matrix.mode }}
         run: ./windows/installer/test-lifecycle.ps1
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: installer-diagnostics-${{ matrix.mode }}
+          path: lifecycle-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 3
 
   release:
     needs: [build, installer-lifecycle]

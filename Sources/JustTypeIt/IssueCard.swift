@@ -41,6 +41,7 @@ struct IssueCard: View {
                     if expanded || model.selectedIssueID == issue.id { expanded = false; model.selectedIssueID = nil }
                     else { expanded = true; model.select(issue) }
                 }.buttonStyle(.link).font(.caption)
+                    .foregroundStyle(appearance.isSR ? appearance.secondaryAccent : Color.accentColor)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)

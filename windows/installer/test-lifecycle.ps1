@@ -2,7 +2,12 @@
 param([switch]$Worker)
 $ErrorActionPreference = 'Stop'
 
+function Log-Phase($message) {
+    [IO.File]::AppendAllText("$PSScriptRoot\logs\progress.txt", "$( [datetime]::UtcNow.ToString('o') ) $message`r`n")
+}
+
 function Wait-For($description, [scriptblock]$check, $seconds = 60) {
+    Log-Phase "Waiting up to ${seconds}s: $description"
     $end = [datetime]::UtcNow.AddSeconds($seconds)
     do {
         $result = & $check
@@ -13,16 +18,20 @@ function Wait-For($description, [scriptblock]$check, $seconds = 60) {
 }
 
 function Run-UserTest {
-    # The task has its own profile, HKCU and desktop. Never use a developer's install or draft.
+    # The child has its own logon, loaded profile and HKCU. Never use the runner's draft.
     $account = Split-Path -Leaf $PSScriptRoot
-    if ($account -notmatch '^JtiCI[a-f0-9]{12}$' -or $env:USERNAME -ne $account -or
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ($account -notmatch '^JtiCI[a-f0-9]{12}$' -or $identity.Name -ne "$env:COMPUTERNAME\$account" -or
         $PSScriptRoot -ne (Join-Path $env:ProgramData $account) -or
         ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         throw 'Expected the dedicated unprivileged CI worker'
     }
     $config = Get-Content "$PSScriptRoot\fixture.json" -Raw | ConvertFrom-Json
-    $store = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'JustTypeIt'
-    $install = Join-Path $env:LOCALAPPDATA 'Programs\Just Type It CI'
+    $profilePath = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($identity.User.Value)").ProfileImagePath
+    $local = [Environment]::GetFolderPath('LocalApplicationData')
+    if (!$local -or $local -ne (Join-Path $profilePath 'AppData\Local')) { throw 'Worker did not load its dedicated local profile' }
+    $store = Join-Path $local 'JustTypeIt'
+    $install = Join-Path $local 'Programs\Just Type It CI'
     $settings = 'HKCU:\Software\JustTypeIt\Updates'
     $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F8B2C4E-3D7A-4E21-9B5C-1A2D3E4F5A6B}_is1'
     foreach ($path in $store, $install, $settings, $uninstall) {
@@ -30,7 +39,8 @@ function Run-UserTest {
     }
     $exe = "$install\JustTypeIt.exe"
     $version = { (Get-ItemProperty -LiteralPath $uninstall -ErrorAction SilentlyContinue).DisplayVersion }
-    $baseline = Start-Process "$PSScriptRoot\JustTypeIt-Setup-$($config.old).exe" -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=startup /DIR=`"$install`"" -PassThru
+    Log-Phase "Installing baseline $($config.old) as standard user; 180s deadline"
+    $baseline = Start-Process "$PSScriptRoot\JustTypeIt-Setup-$($config.old).exe" -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=startup /DIR=`"$install`" /LOG=`"$PSScriptRoot\logs\baseline.log`"" -PassThru
     if (!$baseline.WaitForExit(180000) -or $baseline.ExitCode -ne 0 -or (& $version) -ne $config.old) { throw 'Initial per-user Setup failed' }
     $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     $startup = (Get-ItemProperty $runKey).JustTypeIt
@@ -47,14 +57,46 @@ function Run-UserTest {
     Copy-Item $target $staged
     Copy-Item "$PSScriptRoot\windows-update.txt*" $cache.FullName
 
+    # WinForms intentionally hides the editor on WM_CLOSE. Its HWND can remain valid in the tray.
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class LifecycleEditor {
+    [DllImport("user32", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32")] public static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    public static IntPtr Visible(int pid) {
+        IntPtr h = IntPtr.Zero;
+        while ((h = FindWindowEx(IntPtr.Zero, h, null, "Just Type It")) != IntPtr.Zero) {
+            GetWindowThreadProcessId(h, out uint owner);
+            if (owner == pid && IsWindowVisible(h)) return h;
+        }
+        return IntPtr.Zero;
+    }
+}
+'@
+    function Editor-Handle($app) {
+        if ($app.HasExited) { throw "App PID $($app.Id) exited before showing the editor ($($app.ExitCode))" }
+        $handle = [LifecycleEditor]::Visible($app.Id)
+        if ($handle -ne [IntPtr]::Zero) { $handle }
+    }
+    function Close-Editor($app, $handle) {
+        if (![LifecycleEditor]::PostMessageW($handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)) { throw 'WM_CLOSE failed' }
+        Wait-For 'editor hidden on close' { ![LifecycleEditor]::IsWindowVisible($handle) } 20 | Out-Null
+        if ($app.HasExited) { throw 'Closing the editor unexpectedly exited the tray' }
+    }
+    function Stop-TestTray($app) {
+        $app.Kill(); if (!$app.WaitForExit(10000)) { throw 'Test tray did not exit' }
+    }
     function Check-OldEditor($reason) {
         $app = Start-Process $exe -PassThru
-        Wait-For "$reason must continue to the old editor" { $app.Refresh(); $app.MainWindowTitle -eq 'Just Type It' } | Out-Null
+        $handle = Wait-For "$reason must continue to the old editor (PID $($app.Id))" { Editor-Handle $app }
         if ((& $version) -ne $config.old -or (Get-ItemProperty $settings).InstallAfter -or !(Test-Path $staged)) { throw "${reason}: unexpected Setup handoff" }
-        if (!$app.CloseMainWindow()) { throw 'Could not close editor' }
-        Wait-For 'editor closes to tray' { $app.Refresh(); !$app.HasExited -and $app.MainWindowHandle -eq 0 } | Out-Null
+        Close-Editor $app $handle
         # Close hides the form by design. Stop only this disposable tray PID after the close/save.
-        $app.Kill(); $app.WaitForExit()
+        Stop-TestTray $app
+        Log-Phase "PASS: $reason blocked the staged Setup"
     }
     New-ItemProperty $settings Disabled -Value 1 -PropertyType DWord | Out-Null
     Check-OldEditor 'Opt-out'
@@ -68,6 +110,7 @@ function Run-UserTest {
     Copy-Item $target $staged -Force
     $start = [Diagnostics.ProcessStartInfo]::new($exe)
     if ($config.mode -eq 'background') { $start.ArgumentList.Add('--background') }
+    Log-Phase "Launching valid update in $($config.mode) mode; 30s handoff deadline"
     $handoff = [Diagnostics.Process]::Start($start)
     if (!$handoff.WaitForExit(30000) -or $handoff.ExitCode -ne 0) { throw 'Old app did not hand off to Setup' }
     $app = Wait-For 'new version registered and relaunched' {
@@ -81,21 +124,22 @@ function Run-UserTest {
     $cmd = (Get-CimInstance Win32_Process -Filter "ProcessId=$($app.Id)").CommandLine
     if ($cmd -notmatch '(?:^|\s)--after-update(?:\s|$)' -or (($cmd -match '(?:^|\s)--background(?:\s|$)') -ne ($config.mode -eq 'background'))) { throw "Wrong relaunch mode: $cmd" }
     if ($config.mode -eq 'background') {
-        $app.Refresh(); if ($app.MainWindowTitle -eq 'Just Type It') { throw 'Editor opened in tray mode' }
+        if (Editor-Handle $app) { throw 'Editor opened in tray mode' }
         $show = [Threading.EventWaitHandle]::OpenExisting('JustTypeIt.ShowWindow'); try { [void]$show.Set() } finally { $show.Dispose() }
     }
-    Wait-For 'updated editor opens' { $app.Refresh(); $app.MainWindowTitle -eq 'Just Type It' } | Out-Null
-    if (!$app.CloseMainWindow()) { throw 'Updated editor did not close' }
-    Wait-For 'updated editor closed to tray' { $app.Refresh(); !$app.HasExited -and $app.MainWindowHandle -eq 0 } | Out-Null
+    $handle = Wait-For 'updated editor opens' { Editor-Handle $app }
+    Close-Editor $app $handle
     if ((Get-FileHash "$install\JustTypeIt.dll").Hash -ne $config.dllHash -or
         [IO.File]::ReadAllText("$store\draft.txt") -cne $draft -or
         (Get-Content "$store\prefs.json" -Raw | ConvertFrom-Json).WordTarget -ne 321 -or
         (Get-ItemProperty $runKey).JustTypeIt -ne $startup) { throw 'Installed assembly, draft, preferences or startup registration mismatch' }
-    $app.Kill(); $app.WaitForExit()
+    Stop-TestTray $app
+    Log-Phase 'PASS: release DLL, relaunch mode, saved draft, preferences and startup registration'
 }
 
 if ($Worker) {
-    try { Run-UserTest; exit 0 } catch { $_ | Out-String | Set-Content "$env:TEMP\jti-lifecycle-error.txt"; exit 1 }
+    try { Log-Phase "Worker started PID $PID"; Run-UserTest; exit 0 }
+    catch { Log-Phase "FAIL: $($_.Exception.Message) at $($_.ScriptStackTrace)"; exit 1 }
 }
 if (!$IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     $env:JTI_DISPOSABLE_CI -ne 'github-hosted' -or $env:JTI_TEST_MODE -notin 'foreground','background') { throw 'Disposable hosted CI only' }
@@ -127,23 +171,40 @@ try {
     if ($LASTEXITCODE) { throw 'Baseline Setup compilation failed' }
     Copy-Item $PSCommandPath "$root/worker.ps1"
     @{ old=$old; new=$new.ToString(); mode=$env:JTI_TEST_MODE; dllHash=$dllHash } | ConvertTo-Json | Set-Content "$root/fixture.json"
-    $password = 'Aa1!' + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
-    $user = New-LocalUser -Name $account -Password (ConvertTo-SecureString $password -AsPlainText -Force)
+    $password = ConvertTo-SecureString ('Aa1!' + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))) -AsPlainText -Force
+    $user = New-LocalUser -Name $account -Password $password
     $users = Get-LocalGroup -SID 'S-1-5-32-545'
     if ($user.SID -notin (Get-LocalGroupMember $users.Name).SID) { Add-LocalGroupMember $users.Name $user }
-    $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument "-NoProfile -NonInteractive -File `"$root\worker.ps1`" -Worker" -WorkingDirectory $root.FullName
-    Register-ScheduledTask -TaskName $account -User "$env:COMPUTERNAME\$account" -Password $password -RunLevel Limited -Action $action | Out-Null
-    Start-ScheduledTask -TaskName $account
-    Wait-For 'standard user lifecycle task' {
-        $info = Get-ScheduledTaskInfo -TaskName $account
-        $info.LastRunTime.Year -gt 2000 -and (Get-ScheduledTask $account).State -eq 'Ready' -and $info.LastTaskResult -ne 267009
-    } 480 | Out-Null
-    $result = (Get-ScheduledTaskInfo -TaskName $account).LastTaskResult
-    if ($result) { Get-Content "$env:SystemDrive\Users\$account\AppData\Local\Temp\jti-lifecycle-error.txt" -ErrorAction SilentlyContinue; throw "Worker failed: $result" }
+    $logs = New-Item -ItemType Directory "$root\logs"
+    & icacls $root.FullName /grant "*$($user.SID):(OI)(CI)RX" | Out-Null
+    if ($LASTEXITCODE) { throw 'Cannot grant worker read access to fixtures' }
+    & icacls $logs.FullName /grant "*$($user.SID):(OI)(CI)M" | Out-Null
+    if ($LASTEXITCODE) { throw 'Cannot grant worker write access to diagnostics' }
+    $progress = "$logs\progress.txt"
+    $start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+    $start.UseShellExecute = $false; $start.WorkingDirectory = $root.FullName
+    $start.UserName = $account; $start.Domain = $env:COMPUTERNAME
+    $start.Password = $password; $start.LoadUserProfile = $true
+    foreach ($arg in '-NoLogo','-NoProfile','-NonInteractive','-File',"$root\worker.ps1",'-Worker') { $start.ArgumentList.Add($arg) }
+    $child = [Diagnostics.Process]::Start($start)
+    $clock = [Diagnostics.Stopwatch]::StartNew(); $seen = 0
+    do {
+        $done = $child.WaitForExit(1000)
+        if (Test-Path $progress) {
+            $lines = @(Get-Content -LiteralPath $progress)
+            while ($seen -lt $lines.Count) { Write-Host $lines[$seen]; $seen++ }
+        }
+        if (!$done -and (($seen -eq 0 -and $clock.Elapsed.TotalSeconds -gt 45) -or $clock.Elapsed.TotalMinutes -gt 8)) {
+            $child.Kill($true); throw 'Standard-user worker timed out; see timestamped phases above'
+        }
+    } until ($done)
+    if ($child.ExitCode -ne 0 -or !(Test-Path $progress) -or (Get-Content $progress -Tail 1) -notmatch 'PASS: release DLL, relaunch mode, saved draft, preferences and startup registration$') {
+        throw "Standard-user worker failed or did not complete: exit $($child.ExitCode)"
+    }
     Write-Host "PASS: $old -> $new, $env:JTI_TEST_MODE, exact release package; opt-out, changed package, draft and preferences checked"
 } finally {
     $rsa.Dispose()
-    if (Get-ScheduledTask -TaskName $account -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $account -Confirm:$false }
+    if ($logs) { Copy-Item $logs.FullName "$env:GITHUB_WORKSPACE\lifecycle-diagnostics" -Recurse }
     if ($user) { Remove-LocalUser -SID $user.SID }
     Remove-Item -LiteralPath $temp.FullName, $root.FullName -Recurse -Force
 }

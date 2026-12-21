@@ -42,6 +42,8 @@ Start with **How to use** in Mac Settings or the Windows editor's Help menu. You
 
 **Choose your look:** open **Settings → General → Appearance** on Mac or **Settings → Appearance** in the Windows editor. Choose **Light** or **Dark** for the green writing workspace, **SR Mode Light** for red and blue on pale blue-white, or **SR Mode Dark** for red and yellow on black. **System** follows your device. The choice is saved on that computer.
 
+From the Windows desktop run: [Light](docs/screenshots/windows-editor-light.png) · [Dark](docs/screenshots/windows-editor-dark.png) · [SR Mode Light](docs/screenshots/windows-editor-sr-mode-light.png) · [SR Mode Dark](docs/screenshots/windows-editor-sr-mode-dark.png).
+
 | | What you get |
 |---|---|
 | **Current release** | [Just Type It 1.9](https://github.com/stefanoromang/just-type-it/releases/tag/v1.9) |

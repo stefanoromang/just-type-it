@@ -15,7 +15,7 @@ public sealed class MainWindow : Form
     readonly WritingActivity activity = new();
     List<Issue> issues = new();
     bool painting;
-    readonly TextBox suggestionQuery = new() { Width = 270, PlaceholderText = "Search suggestions", AccessibleName = "Search suggestions", Margin = new Padding(0, 0, 0, 8) };
+    readonly TextBox suggestionQuery = new() { Width = 270, AccessibleName = "Search suggestions", Margin = new Padding(0, 0, 0, 8) };
     readonly CheckBox priority = new() { Text = "Priority", AutoSize = true };
     readonly CheckBox aiOnly = new() { Text = "AI only", AutoSize = true };
     readonly CheckBox correctness = new() { Text = "Correctness only", AutoSize = true };
@@ -120,6 +120,9 @@ public sealed class MainWindow : Form
         split.Panel2.BackColor = BackColor;
         split.Panel2.Controls.Add(cards);
         var filters = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(16, 8, 16, 12), BackColor = split.Panel2.BackColor };
+        var searchLabel = new Label { AutoSize = true, Margin = new Padding(0, 0, 0, 3) };
+        filters.Controls.Add(searchLabel);
+        filters.SetFlowBreak(searchLabel, true);
         filters.Controls.Add(suggestionQuery);
         correctness.Checked = Store.Shared.Prefs.CorrectnessOnly;
         correctness.CheckedChanged += (_, _) => { Store.Shared.Prefs.CorrectnessOnly = correctness.Checked; Store.Shared.Save(); Recheck(); };
@@ -185,7 +188,7 @@ public sealed class MainWindow : Form
         }
         void RefreshLanguage() {
             foreach (var (key, set) in captions) set(T(key));
-            suggestionQuery.PlaceholderText = suggestionQuery.AccessibleName = T("Search suggestions");
+            searchLabel.Text = suggestionQuery.AccessibleName = T("Search suggestions");
             interfaceMenu.ToolTipText = T("Advanced settings, rule explanations and some dialogs remain in English.");
             LanguageMenu.Fill(languages, Recheck);
         }
