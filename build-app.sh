@@ -67,6 +67,10 @@ if [[ "$MODE" == --release ]]; then
   [[ "${MAC_SIGN_IDENTITY:?Developer ID Application identity required}" == 'Developer ID Application: '* ]] || exit 2
   identity="$MAC_SIGN_IDENTITY"
   common=(--timestamp --options runtime)
+elif [[ "$MODE" == --build-only && "${GITHUB_ACTIONS:-}" == true ]]; then
+  # Disposable CI fixture: do not provision a persistent user identity on a hosted runner.
+  identity=-
+  common=(--options runtime)
 else
   ./scripts/make-signing-identity.sh >/dev/null
   identity='Just Type It Local Signing'
