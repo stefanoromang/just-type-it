@@ -29,7 +29,7 @@ function Run-UserTest {
         if (Test-Path -LiteralPath $path) { throw "Refusing pre-existing user state: $path" }
     }
     $exe = "$install\JustTypeIt.exe"
-    $version = { (Get-ItemProperty -LiteralPath $uninstall).DisplayVersion }
+    $version = { (Get-ItemProperty -LiteralPath $uninstall -ErrorAction SilentlyContinue).DisplayVersion }
     $baseline = Start-Process "$PSScriptRoot\JustTypeIt-Setup-$($config.old).exe" -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=startup /DIR=`"$install`"" -PassThru
     if (!$baseline.WaitForExit(180000) -or $baseline.ExitCode -ne 0 -or (& $version) -ne $config.old) { throw 'Initial per-user Setup failed' }
     $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -41,7 +41,7 @@ function Run-UserTest {
     [IO.File]::WriteAllText("$store\prefs.json", '{"AIEverywhere":false,"CheckEverywhere":false,"WordTarget":321,"Onboarded":true}')
     New-Item $settings -Force | Out-Null
     # Keep remote checks out of this offline staged-update test; deadline must be within one week.
-    New-ItemProperty $settings CheckAfter ([DateTimeOffset]::UtcNow.AddDays(1).ToUnixTimeSeconds()) -PropertyType QWord | Out-Null
+    New-ItemProperty $settings CheckAfter -Value ([DateTimeOffset]::UtcNow.AddDays(1).ToUnixTimeSeconds()) -PropertyType QWord | Out-Null
     $target = "$PSScriptRoot\JustTypeIt-Setup-$($config.new).exe"
     $staged = "$cache\setup.exe"
     Copy-Item $target $staged
@@ -56,7 +56,7 @@ function Run-UserTest {
         # Close hides the form by design. Stop only this disposable tray PID after the close/save.
         $app.Kill(); $app.WaitForExit()
     }
-    New-ItemProperty $settings Disabled 1 -PropertyType DWord | Out-Null
+    New-ItemProperty $settings Disabled -Value 1 -PropertyType DWord | Out-Null
     Check-OldEditor 'Opt-out'
     Set-ItemProperty $settings Disabled 0
     $stream = [IO.File]::Open($staged, 'Open', 'ReadWrite', 'None')

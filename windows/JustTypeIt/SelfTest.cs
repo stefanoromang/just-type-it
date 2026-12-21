@@ -169,7 +169,7 @@ static class SelfTest
             Record("Windows spell checker", spell.Count >= 2, string.Join("; ", spell.Select(s => $"{s.start}+{s.length}:{string.Join("/", s.suggestions)}")));
             // The checker can fall back to another English dictionary: do not claim dialect coverage.
             if (WindowsSpellChecker.Shared.Supports("en-GB"))
-                Record("English spelling via en-GB request (fallback allowed)", WindowsSpellChecker.Shared.Check("I recieved it.", "en-GB").Any(e => e.start == 2 && e.length == 7));
+                Record("English spelling via en-GB request (fallback allowed)", WindowsSpellChecker.Shared.Check("I recieved it.", "en-GB").Any(e => e.start == 2 && e.length == "recieved".Length));
             else Skip("en-GB spelling request: no English dictionary available");
             // Spanish spelling via Windows' Spanish dictionary (when installed) + Spanish rules always.
             var es = RuleEngine.Check("Habían muchas personas. ¿Que piensas?", new CheckOptions { Languages = new() { "en", "es" }, Spelling = WindowsSpellChecker.Shared });
