@@ -6,6 +6,10 @@ import SwiftUI
 @MainActor enum UpgradeTests {
     /// Render the real suggestion controls without editing or saving a user's document.
     static func ui() -> Int32 {
+        if CommandLine.arguments.contains("--workspace-smoke") {
+            guard CommandLine.arguments.contains("--main-window") else { return 2 }
+            return WorkspaceSmoke.run()
+        }
         let savedStats = Store.shared.stats
         defer { Store.shared.stats = savedStats }
         let model = EditorModel()
@@ -17,6 +21,7 @@ import SwiftUI
         let story = CommandLine.arguments.contains("--story")
         let screenshotDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("opencode/jti-screenshot-\(UUID().uuidString)")
         let screenshotStore = Store(directory: screenshotDirectory)
+        screenshotStore.prefs.interfaceLanguage = Store.shared.prefs.interfaceLanguage
         let sample = Document(title: "A little clearer. A lot more you.", text: model.text)
         screenshotStore.documents = [sample]
         screenshotStore.saveNow()
@@ -24,12 +29,12 @@ import SwiftUI
         if main { model.docID = sample.id }
         let size = main ? NSSize(width: 1280, height: 800) : story ? NSSize(width: 640, height: 560) : rewrite ? NSSize(width: 600, height: 680) : NSSize(width: 390, height: 700)
         let content = main ? AnyView(MainView(model: model, store: screenshotStore)) : story ? AnyView(OriginStory()) : rewrite ? AnyView(RewritePanelView(original: "Please send order A729 for 24 boxes by Friday.", aiAvailable: AIEngine.available, replace: { _ in }, copy: { _ in }, close: {})) : AnyView(SuggestionsPanel(model: model))
+        let flags: [(String, WritingAppearance)] = [("--sr-light", .srLight), ("--sr-dark", .srDark), ("--light", .light), ("--dark", .dark)]
+        let mode = flags.first { CommandLine.arguments.contains($0.0) }?.1
+        if let mode { WritingTheme.shared.set(mode) } // Process-only preview; never persist this override.
         let view = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
-        if CommandLine.arguments.contains("--light") { view.appearance = NSAppearance(named: .aqua) }
-        if CommandLine.arguments.contains("--dark") { view.appearance = NSAppearance(named: .darkAqua) }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
-        if CommandLine.arguments.contains("--light") { window.appearance = NSAppearance(named: .aqua) }
-        if CommandLine.arguments.contains("--dark") { window.appearance = NSAppearance(named: .darkAqua) }
+        if mode != nil { window.appearance = NSApp.appearance }
         window.backgroundColor = .windowBackgroundColor
         window.contentView = view
         window.center(); window.makeKeyAndOrderFront(nil)
@@ -102,6 +107,10 @@ import SwiftUI
             }
             print(exit == nil ? "FAIL focus exit control missing" : "PASS focus exit control is accessible")
             return exit == nil ? 1 : 0
+        }
+        if main {
+            // The main workspace is not the standalone, searchable suggestions panel.
+            return WorkspaceSmoke.checkControls(root: ax, language: screenshotStore.prefs.interfaceLanguage) ? 0 : 1
         }
         if rewrite {
             let action = FocusedEditor.search(roots: [ax], maxNodes: 500, maxDepth: 25, children: { FocusedEditor.attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }) {

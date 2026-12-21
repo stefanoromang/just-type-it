@@ -4,7 +4,7 @@
 
 #define AppName "Just Type It"
 #ifndef AppVersion
-  #define AppVersion "1.9.0"
+  #define AppVersion "2.0.0"
 #endif
 #define AppPublisher "Stefano Roman Gunness"
 #define AppURL "https://github.com/stefanoromang/just-type-it"
@@ -39,7 +39,9 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
-CloseApplications=force
+CloseApplications=no
+RestartApplications=no
+AppMutex=JustTypeIt.SingleInstance
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -56,15 +58,41 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Free, 
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "JustTypeIt"; ValueData: """{app}\{#AppExe}"" --background"; Flags: uninsdeletevalue; Tasks: startup
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "JustTypeIt"; ValueData: """{app}\{#AppExe}"" --background"; Flags: uninsdeletevalue; Tasks: startup; Check: not IsAutoUpdate
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Launch Just Type It"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Parameters: "{code:ResumeArgs}"; Flags: nowait; Check: IsAutoUpdate
 
 [UninstallRun]
 ; Always remove the startup entry, even if the app added it later from its tray menu.
 Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v JustTypeIt /f"; Flags: runhidden; RunOnceId: "RemoveRunKey"
-Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe} /FI ""USERNAME eq {username}"""; Flags: runhidden; RunOnceId: "KillApp"
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}"
+; Inno removes its own installed files. Never recursively delete unknown user files.
+
+[Code]
+function IsAutoUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:JTIUPDATE|0}') = '1';
+end;
+
+function ResumeArgs(Param: String): String;
+begin
+  Result := '--after-update';
+  if ExpandConstant('{param:JTIBACKGROUND|0}') = '1' then Result := Result + ' --background';
+end;
+
+function InitializeSetup: Boolean;
+var I: Integer;
+begin
+  Result := True;
+  if IsAutoUpdate then begin
+    CreateMutex('JustTypeIt.Updating');
+    for I := 1 to 50 do begin
+      if not CheckForMutexes('JustTypeIt.SingleInstance') then Exit;
+      Sleep(100);
+    end;
+    Result := False;
+  end;
+end;

@@ -24,6 +24,8 @@ enum Onboarding {
 }
 
 struct OnboardingView: View {
+    @ObservedObject private var theme = WritingTheme.shared
+    private var appearance: WritingAppearance { theme.mode }
     let done: () -> Void
     @VState private var trusted = AXIsProcessTrusted()
     let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -51,7 +53,7 @@ struct OnboardingView: View {
             Button(trusted ? "Get started" : "Continue without other apps", action: done).buttonStyle(.borderedProminent).controlSize(.large)
         }
         .padding(28)
-        .background(Brand.canvas).tint(Brand.violet)
+        .background(appearance.canvas).tint(appearance.isSR ? appearance.action : Brand.violet).foregroundColor(appearance.ink)
         .frame(width: 560)
         .onReceive(timer) { _ in
             let now = AXIsProcessTrusted()

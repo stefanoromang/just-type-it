@@ -6,6 +6,8 @@ import SwiftUI
 
 /// NSTextView wrapper with colored underlines and a click-to-fix popover.
 struct TextEditorView: NSViewRepresentable {
+    @ObservedObject private var theme = WritingTheme.shared
+    private var appearance: WritingAppearance { theme.mode }
     @ObservedObject var model: EditorModel
     @ObservedObject private var preferences = Store.shared
 
@@ -31,12 +33,10 @@ struct TextEditorView: NSViewRepresentable {
         let para = NSMutableParagraphStyle()
         para.lineSpacing = 5
         tv.defaultParagraphStyle = para
-        tv.typingAttributes = [.font: font, .paragraphStyle: para, .foregroundColor: NSColor.textColor]
+        tv.typingAttributes = [.font: font, .paragraphStyle: para, .foregroundColor: appearance.textColor]
         tv.string = model.text
         scroll.drawsBackground = true
-        scroll.backgroundColor = Brand.paperColor
         tv.drawsBackground = true
-        tv.backgroundColor = Brand.paperColor
         model.textView = tv
         context.coordinator.textView = tv
         let double = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleClicked(_:)))
@@ -52,6 +52,14 @@ struct TextEditorView: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         context.coordinator.model = model
+        if let tv = nsView.documentView as? NSTextView, context.coordinator.appearance != appearance {
+            context.coordinator.appearance = appearance
+            nsView.backgroundColor = appearance.paperColor
+            tv.backgroundColor = appearance.paperColor
+            tv.textColor = appearance.textColor
+            tv.typingAttributes[.foregroundColor] = appearance.textColor
+            tv.insertionPointColor = appearance.isSR ? NSColor(appearance.secondaryAccent) : .textColor
+        }
         if let tv = nsView.documentView as? NSTextView, tv.font?.pointSize != CGFloat(preferences.prefs.editorFontSize) {
             tv.font = NSFont.systemFont(ofSize: preferences.prefs.editorFontSize)
             tv.typingAttributes[.font] = tv.font
@@ -62,6 +70,7 @@ struct TextEditorView: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var model: EditorModel
+        var appearance: WritingAppearance?
         weak var textView: NSTextView?
         private var popover: NSPopover?
 
@@ -69,26 +78,24 @@ struct TextEditorView: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let tv = notification.object as? NSTextView else { return }
-            expandSnippets(tv)
-            autocorrect(tv)
+            defer { lastLength = tv.string.utf16.count }
+            guard tv.string != model.text else { return }
             model.textChanged(tv.string)
+            guard tv.undoManager?.isUndoing != true, tv.undoManager?.isRedoing != true else { return }
+            if !expandSnippets(tv) { autocorrect(tv) }
         }
 
         /// Replaces a typed snippet trigger (e.g. ";sig") with its text.
-        private func expandSnippets(_ tv: NSTextView) {
+        private func expandSnippets(_ tv: NSTextView) -> Bool {
             let caret = tv.selectedRange().location
             let s = tv.string as NSString
-            for sn in Store.shared.prefs.snippets where !sn.trigger.isEmpty {
+            for sn in model.store.prefs.snippets where !sn.trigger.isEmpty {
                 let len = (sn.trigger as NSString).length
                 guard caret >= len else { continue }
                 let r = NSRange(location: caret - len, length: len)
-                if s.substring(with: r) == sn.trigger, tv.shouldChangeText(in: r, replacementString: sn.text) {
-                    tv.textStorage?.replaceCharacters(in: r, with: sn.text)
-                    tv.didChangeText()
-                    tv.setSelectedRange(NSRange(location: r.location + (sn.text as NSString).length, length: 0))
-                    return
-                }
+                if s.substring(with: r) == sn.trigger { return model.replace(r, with: sn.text) }
             }
+            return false
         }
 
         private var lastLength = 0
@@ -96,23 +103,20 @@ struct TextEditorView: NSViewRepresentable {
         /// Fixes obvious typos the moment a word is finished. ⌘Z undoes it.
         private func autocorrect(_ tv: NSTextView) {
             let len = (tv.string as NSString).length
-            defer { lastLength = (tv.string as NSString).length }
-            guard Store.shared.prefs.autocorrect, len == lastLength + 1 else { return }
+            guard model.store.prefs.autocorrect, len == lastLength + 1 else { return }
             let caret = tv.selectedRange().location
             let paragraph = (tv.string as NSString).paragraphRange(for: NSRange(location: min(caret, len), length: 0))
-            guard Language.detect(TextUtil.substring(tv.string, paragraph), among: Store.shared.prefs.languages) == "en" else { return }
-            guard let fix = Proactive.autocorrect(tv.string, caret: caret, dictionary: Set(Store.shared.prefs.dictionary.map { $0.lowercased() })),
-                  tv.shouldChangeText(in: fix.range, replacementString: fix.replacement) else { return }
-            tv.textStorage?.replaceCharacters(in: fix.range, with: fix.replacement)
-            tv.didChangeText()
+            guard Language.detect(TextUtil.substring(tv.string, paragraph), among: model.store.prefs.languages) == "en" else { return }
+            guard let fix = Proactive.autocorrect(tv.string, caret: caret, dictionary: Set(model.store.prefs.dictionary.map { $0.lowercased() })),
+                  model.replace(fix.range, with: fix.replacement) else { return }
             tv.undoManager?.setActionName("Autocorrect")
             tv.setSelectedRange(NSRange(location: fix.range.location + (fix.replacement as NSString).length + 1, length: 0))
-            Store.shared.stats.autocorrections += 1
+            model.store.stats.autocorrections += 1
         }
 
         /// Double-click a word to see synonyms and replace it with one click.
         @objc func doubleClicked(_ g: NSClickGestureRecognizer) {
-            guard let tv = textView else { return }
+            guard UserDefaults.standard.object(forKey: "showEditorSynonyms") as? Bool != false, let tv = textView else { return }
             let idx = tv.characterIndexForInsertion(at: g.location(in: tv))
             let ns = tv.string as NSString
             guard idx < ns.length else { return }
@@ -133,10 +137,7 @@ struct TextEditorView: NSViewRepresentable {
                 guard let tv = self?.textView, NSMaxRange(range) <= (tv.string as NSString).length,
                       (tv.string as NSString).substring(with: range).trimmingCharacters(in: .whitespaces) == word else { return }
                 let rep = TextUtil.matchCase(s, like: word)
-                if tv.shouldChangeText(in: range, replacementString: rep) {
-                    tv.textStorage?.replaceCharacters(in: range, with: rep)
-                    tv.didChangeText()
-                }
+                self?.model.replace(range, with: rep)
             }.padding(10))
             pop.show(relativeTo: rect, of: tv, preferredEdge: .maxY)
             popover = pop

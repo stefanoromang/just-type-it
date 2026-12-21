@@ -291,11 +291,12 @@ final class Everywhere: ObservableObject {
         }
     }
 
+    static let emailApps: Set<String> = ["com.microsoft.Outlook", "com.apple.mail", "com.readdle.smartemail-Mac", "com.superhuman.electron"]
+
     private func goalsForApp() -> Goals {
         var g = Store.shared.prefs.defaultGoals
-        let mail = ["com.microsoft.Outlook", "com.apple.mail", "com.readdle.smartemail-Mac", "com.superhuman.electron"]
         let chat = ["com.tinyspeck.slackmacgap", "com.microsoft.teams2", "com.apple.MobileSMS", "net.whatsapp.WhatsApp", "com.hnc.Discord"]
-        if mail.contains(bundleID) { g.domain = .email; g.formality = .neutral }
+        if Self.emailApps.contains(bundleID) { g.domain = .email; g.formality = .neutral }
         if chat.contains(bundleID) { g.domain = .casual; g.formality = .informal }
         if bundleID == "com.microsoft.Word" || bundleID == "com.apple.iWork.Pages" { g.domain = .general }
         return g

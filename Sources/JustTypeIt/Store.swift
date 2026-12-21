@@ -87,10 +87,13 @@ final class Store: ObservableObject {
         }
     }
 
-    func saveNow() {
+    @discardableResult func saveNow() -> Bool {
         saveTask?.cancel()
-        guard canSaveDocuments else { return }
-        if let d = try? JSONEncoder().encode(documents) { try? d.write(to: dir.appendingPathComponent("documents.json"), options: .atomic) }
+        guard canSaveDocuments else { return false }
+        do {
+            try JSONEncoder().encode(documents).write(to: dir.appendingPathComponent("documents.json"), options: .atomic)
+            return true
+        } catch { return false }
     }
 
     func addToDictionary(_ word: String) {

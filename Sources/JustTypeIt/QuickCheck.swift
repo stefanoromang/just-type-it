@@ -168,6 +168,8 @@ final class QuickCheck {
 }
 
 struct QuickCheckView: View {
+    @ObservedObject private var theme = WritingTheme.shared
+    private var appearance: WritingAppearance { theme.mode }
     @ObservedObject var model: EditorModel
     let original: String
     let canReplace: Bool
@@ -208,5 +210,7 @@ struct QuickCheckView: View {
             }.padding(12)
         }
         .onAppear { if note == nil { model.recheck(immediate: true) } }
+        .background(appearance.isSR ? appearance.canvas : Color.clear)
+        .foregroundColor(appearance.ink).tint(appearance.isSR ? appearance.actionText : nil)
     }
 }

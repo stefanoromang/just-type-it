@@ -75,7 +75,7 @@ struct LanguageMenu: View {
     var changed: () -> Void = {}
 
     var body: some View {
-        Menu("Languages: \(Language.summary(store.prefs.languages))") {
+        Menu("\(store.prefs.interfaceLanguage.text("Writing languages")): \(Language.summary(store.prefs.languages))") {
             Text("Checks each paragraph in its own language")
             Divider()
             ForEach(Language.all) { l in

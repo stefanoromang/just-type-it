@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--self-test") {
             exit(MainActor.assumeIsolated { SelfTest.run() })
         }
+        WritingTheme.shared.mode.apply()
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -74,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if p.checkEverywhere { Everywhere.shared.start() }
             if !p.onboarded { Onboarding.show() }
             LoginItem.set(p.launchAtLogin)
+            if Bundle.main.bundleIdentifier == "com.stefano.justtypeit" { MacUpdates.shared.start() }
             // Started at login: stay in the menu bar, don't open the window.
             if CommandLine.arguments.contains("--background") || NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAELaunchedAsLogInItem) != nil {
                 DispatchQueue.main.async { NSApp.windows.filter { $0.title == "Just Type It" }.forEach { $0.close() } }
@@ -88,8 +90,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { Store.shared.saveNow() }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard Store.shared.saveNow() else {
+            let alert = NSAlert()
+            let spanish = Store.shared.prefs.interfaceLanguage == .spanish
+            alert.messageText = spanish ? "No se pudieron guardar los documentos" : "Could not save your documents"
+            alert.informativeText = spanish ? "El editor seguirá abierto. Libera espacio o exporta el texto." : "The editor will stay open. Free disk space or export your text."
+            alert.runModal()
+            return .terminateCancel
+        }
+        return .terminateNow
     }
 
     /// Set by the menu bar view; SwiftUI's way to (re)create the editor window after it was closed.
@@ -167,6 +177,7 @@ struct MenuBarContent: View {
         Button("\(store.stats.suggestionsAccepted) fixes accepted so far") { AppDelegate.openMain() }
         Button("Check Selected Text  ⌃⌥G") { QuickCheck.shared.run() }
         Button("Rewrite Selected Text  ⌃⌥R") { RewriteAnywhere.shared.run() }
+        Toggle(store.prefs.interfaceLanguage == .spanish ? "Actualizaciones semanales de la app" : "Weekly App Updates", isOn: Binding(get: { MacUpdates.shared.enabled }, set: { MacUpdates.shared.enabled = $0 }))
         Toggle("Launch at Login", isOn: Binding(get: { store.prefs.launchAtLogin }, set: { v in
             store.prefs.launchAtLogin = v
             LoginItem.set(v)

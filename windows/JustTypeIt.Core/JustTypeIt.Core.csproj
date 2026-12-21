@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="rules.json" LogicalName="JustTypeIt.rules.json" />
+    <EmbeddedResource Include="../../Sources/JustTypeIt/interface-es.json" LogicalName="JustTypeIt.interface-es.json" />
   </ItemGroup>
 
 </Project>
