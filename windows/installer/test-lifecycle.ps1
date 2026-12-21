@@ -3,7 +3,7 @@ param([switch]$Worker)
 $ErrorActionPreference = 'Stop'
 
 function Log-Phase($message) {
-    [IO.File]::AppendAllText("$PSScriptRoot\logs\progress.txt", "$( [datetime]::UtcNow.ToString('o') ) $message`r`n")
+    [IO.File]::AppendAllText("$PSScriptRoot\logs\progress.txt", "$([datetime]::UtcNow.ToString('o')) $message`r`n")
 }
 
 function Wait-For($description, [scriptblock]$check, $seconds = 60) {
@@ -27,7 +27,7 @@ function Run-UserTest {
         throw 'Expected the dedicated unprivileged CI worker'
     }
     $config = Get-Content "$PSScriptRoot\fixture.json" -Raw | ConvertFrom-Json
-    $profilePath = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($identity.User.Value)").ProfileImagePath
+    $profilePath = [Environment]::ExpandEnvironmentVariables((Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($identity.User.Value)").ProfileImagePath)
     $local = [Environment]::GetFolderPath('LocalApplicationData')
     if (!$local -or $local -ne (Join-Path $profilePath 'AppData\Local')) { throw 'Worker did not load its dedicated local profile' }
     $store = Join-Path $local 'JustTypeIt'
@@ -186,6 +186,8 @@ try {
     $start.UserName = $account; $start.Domain = $env:COMPUTERNAME
     $start.Password = $password; $start.LoadUserProfile = $true
     foreach ($arg in '-NoLogo','-NoProfile','-NonInteractive','-File',"$root\worker.ps1",'-Worker') { $start.ArgumentList.Add($arg) }
+    Start-Service seclogon -ErrorAction Stop
+    Write-Host 'Starting standard-user process with loaded profile; 45s to first log, 8m total'
     $child = [Diagnostics.Process]::Start($start)
     $clock = [Diagnostics.Stopwatch]::StartNew(); $seen = 0
     do {
