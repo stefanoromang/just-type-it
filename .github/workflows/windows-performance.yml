@@ -1,0 +1,78 @@
+name: Windows performance comparison
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: current
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: d666bc0c7ca3cc049b5bc51de1a7775cf27ce51c
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compare the same offset-mapping workload and verify its output
+        shell: python
+        run: |
+          import os, re, shutil, subprocess
+          from pathlib import Path
+          from statistics import median
+          from time import perf_counter_ns
+
+          bench = Path('windows/JustTypeIt.Bench')
+          shutil.copytree(Path('current') / bench, Path('baseline') / bench,
+                          ignore=shutil.ignore_patterns('bin', 'obj'))
+          builds = {}
+          for rev in ('baseline', 'current'):
+              out = Path(os.environ['RUNNER_TEMP']) / rev
+              subprocess.run(['dotnet', 'build', bench / 'JustTypeIt.Bench.csproj',
+                              '-c', 'Release', '-o', out, '--disable-build-servers'], cwd=rev, check=True)
+              builds[rev] = out / 'JustTypeIt.Bench.dll'
+              check = subprocess.run(['dotnet', builds[rev], 'test'], cwd='current', capture_output=True)
+              if check.returncode:
+                  raise SystemExit(f'{rev}: offset correctness test failed (exit {check.returncode})')
+
+          samples = {rev: [] for rev in builds}
+          reference = None
+          for pair in range(7):  # Discard the first pair; balance first/second across six measured pairs.
+              for rev in (builds if pair % 2 == 0 else reversed(builds)):
+                  start = perf_counter_ns()
+                  p = subprocess.run(['dotnet', builds[rev], 'profile'], cwd='current', capture_output=True)
+                  wall_ms = (perf_counter_ns() - start) / 1e6
+                  if p.returncode:
+                      raise SystemExit(f'{rev} benchmark exited {p.returncode} in pair {pair}')
+                  result = p.stdout.strip()
+                  if not re.fullmatch(rb'[0-9]+ issues, [0-9]+ paint ranges, [0-9a-f]{8}, offset sum [0-9]+', result):
+                      raise SystemExit(f'{rev}: missing or invalid result; no comparison reported')
+                  if reference is None:
+                      reference = result
+                  if result != reference:
+                      raise SystemExit(f'{rev}: output differs from baseline in pair {pair}')
+                  profile = re.fullmatch(rb'setup [0-9.]+ ms; offset mapping ([0-9.]+) ms', p.stderr.strip())
+                  if not profile:
+                      raise SystemExit(f'{rev}: missing or invalid profile')
+                  if pair:
+                      samples[rev].append((float(profile[1]), wall_ms))
+
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as report:
+              print(f'Baseline `d666bc0` vs `{os.environ["GITHUB_SHA"][:12]}`. Identical results in all seven pairs.', file=report)
+              print('\n| Metric (ms) | Baseline trials | Current trials | Baseline median | Current median |', file=report)
+              print('|---|---|---|---:|---:|', file=report)
+              for i, name in enumerate(('Offset mapping loop', 'Whole benchmark process (includes startup)')):
+                  a, b = ([row[i] for row in samples[rev]] for rev in builds)
+                  trials = lambda values: ', '.join(f'{v:.1f}' for v in values)
+                  print(f'{name}: baseline_median_ms={median(a):.2f} current_median_ms={median(b):.2f}')
+                  print(f'| {name} | {trials(a)} | {trials(b)} | {median(a):.2f} | {median(b):.2f} |', file=report)

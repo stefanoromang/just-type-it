@@ -61,13 +61,15 @@ public static class TextUtil
     /// Maps a normalized LF offset back to the original RichTextBox text, including CRLF pairs.
     public static int RawOffset(string text, int normalized)
     {
-        int raw = 0, logical = 0;
-        while (raw < text.Length && logical < normalized)
+        int end = Math.Clamp(normalized, 0, text.Length);
+        for (int start = 0; start < end && end < text.Length;)
         {
-            if (text[raw] == '\r' && raw + 1 < text.Length && text[raw + 1] == '\n') raw++;
-            raw++; logical++;
+            int cr = text.IndexOf('\r', start, end - start);
+            if (cr < 0) break;
+            start = cr + 1;
+            if (text[start] == '\n') end++;
         }
-        return raw;
+        return end;
     }
 
     /// Sentences, splitting on . ! ? and line breaks (abbreviations like "Mr." and "e.g." are kept together).

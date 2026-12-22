@@ -36,7 +36,9 @@ The email is almost right. The idea is there. One sentence is doing cartwheels.
 
 ### At a glance
 
-**Desktop redesign (2.0.0 development build):** Keep the draft in the center and review suggested edits alongside it. The app keeps its Just Type It name, transparent notebook icon, free offline tools, and optional local AI. No subscription, Grammarly account, or connection to Grammarly is required. The latest published downloads below are still 1.9.
+**Desktop development build (2.0.1):** Keep the draft in the center and review suggested edits alongside it. The app keeps its Just Type It name, transparent notebook icon, free offline tools, and optional local AI. No subscription, Grammarly account, or connection to Grammarly is required. The latest published release downloads below are still 1.9.
+
+**Performance in 2.0.1:** Mac spends less time splitting text into words, and Windows skips unnecessary scanning when positioning underlines and corrections. See the [before/after measurements and reproducible benchmarks](docs/PERFORMANCE-2.0.1.md).
 
 Start with **How to use** in Mac Settings or the Windows editor's Help menu. You can set [English or Spanish for the main interface](docs/INTERFACE-LANGUAGE.md) separately from your proofreading languages. Some advanced screens still use English.
 

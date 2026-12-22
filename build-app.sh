@@ -27,8 +27,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>JustTypeIt</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>2.0.0</string>
-  <key>CFBundleVersion</key><string>13</string>
+  <key>CFBundleShortVersionString</key><string>2.0.1</string>
+  <key>CFBundleVersion</key><string>14</string>
   <key>SUFeedURL</key><string>https://raw.githubusercontent.com/stefanoromang/just-type-it/mac-updates/stable.xml</string>
   <key>SUPublicEDKey</key><string>CQMmvGLGLvaPlA3bsvr58bT3ahJF5KpnHkppDSMJFuY=</string>
   <key>SURequireSignedFeed</key><true/>

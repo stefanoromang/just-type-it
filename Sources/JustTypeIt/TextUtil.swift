@@ -21,8 +21,9 @@ enum TextUtil {
 
     /// Fast word splitter (letters, digits, apostrophes and hyphens), exact UTF-16 offsets.
     static func words(_ text: String) -> [Span] {
-        matches("[\\p{L}\\p{N}][\\p{L}\\p{N}'’\\-]*", in: text, caseInsensitive: false).map {
-            Span(range: $0.range, text: substring(text, $0.range))
+        let ns = text as NSString
+        return matches("[\\p{L}\\p{N}][\\p{L}\\p{N}'’\\-]*", in: text, caseInsensitive: false).map {
+            Span(range: $0.range, text: ns.substring(with: $0.range))
         }
     }
 
